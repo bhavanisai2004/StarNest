@@ -277,6 +277,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     form.addEventListener("submit", handleFormSubmit);
+    form.addEventListener("change", clearFormError);
     copyBtn.addEventListener("click", handleCopyBrief);
     refreshHistoryBtn.addEventListener("click", loadHistory);
 
