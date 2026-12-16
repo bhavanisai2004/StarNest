@@ -24,6 +24,7 @@ def test_root_serves_starnest_html(frontend_client: TestClient) -> None:
     assert "Plan your next expedition." in html
     assert "/static/styles.css" in html
     assert "/static/app.js" in html
+    assert "Generation Mode" in html
     assert "https://" not in html
     assert "http://" not in html
 
@@ -48,6 +49,7 @@ def test_static_js_is_accessible_and_uses_safe_same_origin_patterns(
     assert "/generate-brief" in script
     assert "/last-briefs" in script
     assert "/health" in script
+    assert "X-StarNest-Generation-Mode" in script
     assert "localhost" not in script.lower()
     assert "innerhtml" not in script.lower()
 

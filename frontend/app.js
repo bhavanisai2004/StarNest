@@ -13,6 +13,8 @@
   const resultContent = document.getElementById("result-content");
   const resultEnvironment = document.getElementById("result-environment");
   const resultDifficulty = document.getElementById("result-difficulty");
+  const resultMode = document.getElementById("result-mode");
+  const fallbackNote = document.getElementById("fallback-note");
   const resultBrief = document.getElementById("result-brief");
   const copyBtn = document.getElementById("copy-btn");
   const copyStatus = document.getElementById("copy-status");
@@ -97,10 +99,35 @@
     return "Unable to process the mission request right now. Please try again.";
   }
 
-  function renderMissionResult(data) {
+  function formatGenerationMode(modeHeader) {
+    if (modeHeader === "genai") {
+      return { label: "Gemini enhanced", isFallback: false };
+    }
+    if (modeHeader === "fallback") {
+      return { label: "Offline fallback", isFallback: true };
+    }
+    return { label: "Rule-based generated", isFallback: false };
+  }
+
+  function renderMissionResult(data, modeHeader, fallbackReason) {
     activeBriefText = data.mission_brief;
     resultEnvironment.textContent = data.environment;
     resultDifficulty.textContent = `Difficulty Level ${data.difficulty}`;
+
+    const modeMeta = formatGenerationMode(modeHeader);
+    resultMode.textContent = modeMeta.label;
+    resultMode.classList.toggle("meta-badge-fallback", modeMeta.isFallback);
+
+    if (modeMeta.isFallback) {
+      const reasonSuffix = fallbackReason ? ` (${fallbackReason.replace(/_/g, " ")})` : "";
+      fallbackNote.textContent =
+        `Gemini enhancement unavailable${reasonSuffix}; served verified rule-based brief.`;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = "";
+      fallbackNote.hidden = true;
+    }
+
     resultBrief.textContent = data.mission_brief;
 
     resultEmpty.hidden = true;
@@ -177,6 +204,7 @@
 
     const environment = getSelectedRadioValue("environment");
     const rawDifficulty = getSelectedRadioValue("difficulty");
+    const selectedMode = getSelectedRadioValue("mode") === "genai" ? "genai" : "standard";
 
     if (!environment && !rawDifficulty) {
       showFormError("Please select both a planetary environment and a difficulty level (1–5).");
@@ -200,7 +228,8 @@
     setSubmittingState(true);
 
     try {
-      const { response, payload } = await fetchJson("/generate-brief", {
+      const endpoint = `/generate-brief?mode=${encodeURIComponent(selectedMode)}`;
+      const { response, payload } = await fetchJson(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ environment, difficulty }),
@@ -222,7 +251,9 @@
         return;
       }
 
-      renderMissionResult(payload);
+      const modeHeader = response.headers.get("X-StarNest-Generation-Mode");
+      const fallbackReason = response.headers.get("X-StarNest-Fallback-Reason");
+      renderMissionResult(payload, modeHeader, fallbackReason);
       setConnectionStatus("online", "Backend Online");
       await loadHistory();
     } catch (error) {

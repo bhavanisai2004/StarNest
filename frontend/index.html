@@ -44,8 +44,8 @@
           <h1>Plan your next expedition.</h1>
         </div>
         <p class="hero-lead">
-          Select a planetary terrain and hazard level (1&ndash;5) to dispatch a mission brief from
-          StarNest&rsquo;s rule-based mission generation engine.
+          Select a planetary terrain and hazard level (1&ndash;5) to dispatch a mission brief using
+          offline rule-based generation or optional Gemini enhancement with automatic fallback.
         </p>
       </div>
     </section>
@@ -180,6 +180,27 @@
             </div>
           </fieldset>
 
+          <fieldset class="control-group">
+            <legend>Generation Mode</legend>
+            <div class="mode-grid">
+              <label class="choice-label">
+                <input type="radio" name="mode" value="standard" class="sr-only" checked>
+                <span class="choice-card mode-card">
+                  <span class="choice-title">Standard</span>
+                  <span class="choice-meta">Offline rule-based &middot; No API key</span>
+                </span>
+              </label>
+
+              <label class="choice-label">
+                <input type="radio" name="mode" value="genai" class="sr-only">
+                <span class="choice-card mode-card">
+                  <span class="choice-title">GenAI</span>
+                  <span class="choice-meta">Optional Gemini &middot; Auto-fallback</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
           <div
             id="form-error"
             class="alert alert-error"
@@ -219,7 +240,9 @@
             <div class="result-meta">
               <span class="meta-badge" id="result-environment"></span>
               <span class="meta-badge meta-badge-violet" id="result-difficulty"></span>
+              <span class="meta-badge meta-badge-mode" id="result-mode"></span>
             </div>
+            <p id="fallback-note" class="fallback-note" hidden></p>
             <p id="result-brief" class="mission-text"></p>
           </div>
 
@@ -265,7 +288,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>StarNest &mdash; Planetary Mission Brief Generator</span>
-      <span>Rule-based dynamic NLG &middot; Process-local session history</span>
+      <span>Hybrid rule-based + optional Gemini NLG &middot; Process-local history</span>
     </div>
   </footer>
 

@@ -295,6 +295,16 @@ body {
   gap: 8px;
 }
 
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.mode-card {
+  min-height: 48px;
+}
+
 .choice-label {
   display: block;
   cursor: pointer;
@@ -498,6 +508,29 @@ a:focus-visible {
   text-transform: none;
 }
 
+.meta-badge-mode {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #a7f3d0;
+  text-transform: none;
+}
+
+.meta-badge-fallback {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.fallback-note {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+  font-size: 0.8rem;
+}
+
 .mission-text {
   margin: 0;
   padding: 14px 16px;
@@ -595,7 +628,8 @@ a:focus-visible {
     padding: 15px;
   }
 
-  .env-grid {
+  .env-grid,
+  .mode-grid {
     grid-template-columns: 1fr;
   }
 
