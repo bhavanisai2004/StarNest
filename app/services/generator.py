@@ -24,9 +24,7 @@ def validate_environment(environment: object) -> str:
 
     if normalized not in ENVIRONMENT_CATALOG:
         supported = ", ".join(SUPPORTED_ENVIRONMENTS)
-        raise ValueError(
-            f"Unsupported environment '{environment.strip()}'. Choose from: {supported}."
-        )
+        raise ValueError(f"Unsupported environment. Choose from: {supported}.")
 
     return normalized
 

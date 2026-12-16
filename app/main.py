@@ -1,10 +1,19 @@
-"""FastAPI application initialization and HTTP 400 validation error handling."""
+"""FastAPI application initialization, HTTP 400 handling, and REST endpoints."""
+
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
-from app.schemas import ErrorResponse, ValidationErrorDetail
+from app.schemas import (
+    ErrorResponse,
+    MissionBriefRequest,
+    MissionBriefResponse,
+    ValidationErrorDetail,
+)
+from app.services.generator import generate_mission_brief
 from app.services.mission_catalog import MAX_DIFFICULTY, MIN_DIFFICULTY
 
 
@@ -109,11 +118,40 @@ async def request_validation_exception_handler(
     return JSONResponse(status_code=400, content=error_payload.model_dump())
 
 
+def _configure_openapi(application: FastAPI) -> None:
+    """Remove FastAPI's auto-generated 422 response so OpenAPI reflects HTTP 400 accurately."""
+
+    def custom_openapi() -> dict[str, Any]:
+        if application.openapi_schema:
+            return application.openapi_schema
+
+        schema = get_openapi(
+            title=application.title,
+            version=application.version,
+            description=application.description,
+            routes=application.routes,
+        )
+        for path_item in schema.get("paths", {}).values():
+            if not isinstance(path_item, dict):
+                continue
+            for operation in path_item.values():
+                if isinstance(operation, dict) and "responses" in operation:
+                    operation["responses"].pop("422", None)
+
+        application.openapi_schema = schema
+        return application.openapi_schema
+
+    application.openapi = custom_openapi  # type: ignore[method-assign]
+
+
 def create_app() -> FastAPI:
     """Create and configure the StarNest FastAPI application instance."""
     application = FastAPI(
         title="StarNest Mission Brief Generator",
-        description="Planetary expedition mission brief generation service",
+        description=(
+            "Fictional planetary expedition mission brief generation service powered by "
+            "dynamic rule-based natural language generation (not an external LLM service)."
+        ),
         version="0.1.0",
     )
     application.add_exception_handler(
@@ -121,11 +159,38 @@ def create_app() -> FastAPI:
         request_validation_exception_handler,
     )
 
-    @application.get("/health")
+    @application.get("/health", summary="Check service health")
     def health_check() -> dict[str, str]:
         """Return basic service liveness status."""
         return {"status": "ok"}
 
+    @application.post(
+        "/generate-brief",
+        response_model=MissionBriefResponse,
+        responses={
+            400: {
+                "model": ErrorResponse,
+                "description": "Invalid, missing, or empty input parameters.",
+            }
+        },
+        summary="Generate a planetary expedition mission brief",
+    )
+    def generate_brief(payload: MissionBriefRequest) -> MissionBriefResponse:
+        """Generate a mission brief for a supported environment and integer difficulty (1-5).
+
+        Uses StarNest's dynamic rule-based natural language generation engine
+        (offline deterministic NLG, not an implemented LLM service). Supported
+        environments: desert, ice field, volcanic terrain, rocky terrain, and
+        alien forest.
+        """
+        mission_brief = generate_mission_brief(payload.environment, payload.difficulty)
+        return MissionBriefResponse(
+            environment=payload.environment,
+            difficulty=payload.difficulty,
+            mission_brief=mission_brief,
+        )
+
+    _configure_openapi(application)
     return application
 
 
