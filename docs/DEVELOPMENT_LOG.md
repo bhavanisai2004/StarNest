@@ -259,3 +259,27 @@ Start server: `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --facto
 
 ### 5. Candidate Review Status
 - **Candidate Review Status:** Pending independent review and interactive browser walkthrough.
+
+---
+
+## Milestone M06 — Quality Refinement, Final Testing, and Security Verification
+
+**Date:** 2026-12-17
+**Status:** `CONDITIONAL_READINESS`
+
+### 1. Refinements & Defects Fixed
+- **Desktop Bento Layout & Visual Refinement (`frontend/index.html`, `frontend/styles.css`, `frontend/app.js`):** Reorganized desktop layout (`>960px`) so `Generated Mission Brief` and compact scrollable `Recent Mission History` sit beside `Mission Configuration` above the fold at `1280x800` and `1440x900`. Added lightweight inline SVG terrain icons, `@media (prefers-reduced-motion: reduce)`, `>=44px` touch targets, and automatic clearing of form error banners on selection change.
+- **Catalog Grammar Fix (`app/services/mission_catalog.py`):** Fixed indefinite article mismatch (`"a extreme survival deployment"`) in `MISSION_TEMPLATES` templates 2 and 3 when `difficulty == 5` by phrasing `"under {difficulty_label} conditions"` / `"under {difficulty_label} parameters"`.
+- **Gap Tests (`tests/test_mission_generator.py`, `tests/test_api.py`):** Added multi-seed `" a extreme "` grammar guard across all 25 pairs, whitespace-only difficulty HTTP test (`"   "`), and repeated `/openapi.json` cache consistency assertion.
+
+### 2. Verification Summary
+- **Pytest + Coverage:** `297 passed, 0 failed, 0 skipped, 1 warning in 2.38s`; `98%` combined backend statement+branch coverage (`181 Stmts, 2 Miss, 46 Branch, 3 BrPart`).
+- **Ruff & Pip Check:** `ruff check .` (`All checks passed!`), `ruff format --check .` (`20 files already formatted`), `pip check` (`No broken requirements found.`).
+- **Clean-Install Reproducibility:** Isolated temporary venv (`%TEMP%\starnest_repro_venv`) installed `--group dev` and passed `297` tests cleanly (`exit 0`), then deleted without touching `.venv`.
+- **Security & Vulnerability Audit:** Source pattern scan returned `0` secret/`innerHTML`/`eval`/`CORSMiddleware`/CDN hits; `pip-audit` is not installed in `.venv` so CVE scanning was not performed (documented in `docs/SECURITY_REVIEW.md`).
+- **Live Server & Screenshots:** Port `8000` was occupied by an existing candidate server process (left untouched); ran a fresh M06 instance on `127.0.0.1:8001`, verified `GET /`, `/health`, `/docs`, `/openapi.json`, `/static/*`, and `AC-01`–`AC-05`, captured `initial_dashboard_1280x800.png`, `desktop_1280x800.png`, `desktop_1440x900.png`, `tablet_768x1024.png`, and `mobile_480x844.png`, and stopped port `8001` cleanly.
+
+### 3. New Documentation Artifacts
+- `docs/FINAL_TEST_REPORT.md`
+- `docs/SECURITY_REVIEW.md`
+- `docs/ASSESSMENT_READINESS.md`
