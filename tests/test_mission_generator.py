@@ -3,6 +3,7 @@
 import random
 
 import pytest
+
 from app.services.generator import generate_mission_brief
 
 CANONICAL_ENVIRONMENTS = (
@@ -164,12 +165,14 @@ def test_invalid_difficulty_raises_value_error(invalid_difficulty: object) -> No
 @pytest.mark.parametrize("difficulty", DIFFICULTY_LEVELS)
 def test_output_quality_constraints(environment: str, difficulty: int) -> None:
     """Generated briefs are well-formed, free of unresolved placeholders, and bounded in length."""
-    brief = generate_mission_brief(environment, difficulty, rng=random.Random(21))
-    assert brief.strip() == brief
-    assert "{" not in brief
-    assert "}" not in brief
-    assert "none" not in brief.lower()
-    assert 120 <= len(brief) <= 800
+    for seed in (1, 7, 21):
+        brief = generate_mission_brief(environment, difficulty, rng=random.Random(seed))
+        assert brief.strip() == brief
+        assert "{" not in brief
+        assert "}" not in brief
+        assert "none" not in brief.lower()
+        assert " a extreme " not in brief.lower()
+        assert 120 <= len(brief) <= 800
 
 
 # TG-11 — Reproducibility

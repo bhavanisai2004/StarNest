@@ -170,6 +170,7 @@ def test_api_empty_inputs_return_400_with_required_fields_message(
         {"environment": "desert", "difficulty": 0},
         {"environment": "ocean", "difficulty": 2},
         {"environment": "   ", "difficulty": 2},
+        {"environment": "desert", "difficulty": "   "},
         {"environment": "desert", "difficulty": 3, "extra": "unexpected"},
     ],
 )
@@ -301,6 +302,10 @@ def test_openapi_spec_documents_generate_brief_with_400_and_no_422(
 
     assert "MissionBriefResponse" in spec["components"]["schemas"]
     assert "ErrorResponse" in spec["components"]["schemas"]
+
+    cached_response = api_client.get("/openapi.json")
+    assert cached_response.status_code == 200
+    assert cached_response.json() == spec
 
 
 # API-11 — Existing functionality & no test routes exposed
