@@ -14,6 +14,7 @@ from app.schemas import (
     ValidationErrorDetail,
 )
 from app.services.generator import generate_mission_brief
+from app.services.history import MissionHistory
 from app.services.mission_catalog import MAX_DIFFICULTY, MIN_DIFFICULTY
 
 
@@ -158,6 +159,7 @@ def create_app() -> FastAPI:
         RequestValidationError,
         request_validation_exception_handler,
     )
+    history = MissionHistory()
 
     @application.get("/health", summary="Check service health")
     def health_check() -> dict[str, str]:
@@ -184,11 +186,26 @@ def create_app() -> FastAPI:
         alien forest.
         """
         mission_brief = generate_mission_brief(payload.environment, payload.difficulty)
-        return MissionBriefResponse(
+        response = MissionBriefResponse(
             environment=payload.environment,
             difficulty=payload.difficulty,
             mission_brief=mission_brief,
         )
+        history.add(response.mission_brief)
+        return response
+
+    @application.get(
+        "/last-briefs",
+        response_model=list[str],
+        summary="Retrieve the latest five mission briefs",
+    )
+    def get_last_briefs() -> list[str]:
+        """Return up to the five most recently generated mission briefs, newest first.
+
+        Mission history is stored in process-local in-memory storage and resets on
+        server restart.
+        """
+        return history.get_recent()
 
     _configure_openapi(application)
     return application
