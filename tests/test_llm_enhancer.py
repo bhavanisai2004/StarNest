@@ -1,7 +1,10 @@
 """Unit tests for GenAI configuration, prompt engineering, guardrails, and Gemini client."""
 
+import asyncio
 import json
 import logging
+import time
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -193,7 +196,7 @@ def test_guardrails_accept_valid_enhanced_brief() -> None:
         ),
     ],
 )
-def test_guardrails_reject_unsafe_or_noncompliant_outputs(bad_output: str) -> None:
+def test_guardrails_reject_unsafe_or_noncompliant_outputs(bad_output: object) -> None:
     """Guardrails reject missing phrases, conflicts, markup, placeholders, and refusals."""
     with pytest.raises(ProviderEnhancementError) as exc_info:
         validate_enhanced_brief(bad_output, "desert", 3)
@@ -201,17 +204,15 @@ def test_guardrails_reject_unsafe_or_noncompliant_outputs(bad_output: str) -> No
 
 
 # ---------------------------------------------------------------------------
-# Provider HTTPX transport & fallback tests
+# Provider async HTTPX transport, deadline & fallback tests
 # ---------------------------------------------------------------------------
 def test_enhance_mission_brief_succeeds_with_mocked_gemini_transport() -> None:
-    """Valid Gemini REST response is accepted and sends key only in header, not URL."""
+    """Valid Gemini REST response succeeds, strips thought parts, and hides key from URL."""
     captured: dict[str, object] = {"calls": 0}
-    valid_text = (
-        "Command orders a swift desert sortie to rescue the stranded rover while managing "
-        "level 3 challenges across silica dust storms. Carry triple-sealed dust filters."
-    )
+    part_one = "Command orders a swift desert sortie to rescue the stranded rover"
+    part_two = "while managing level 3 challenges across silica dust storms. Carry dust filters."
 
-    def _handler(request: httpx.Request) -> httpx.Response:
+    async def _handler(request: httpx.Request) -> httpx.Response:
         captured["calls"] = int(captured["calls"]) + 1
         captured["url"] = str(request.url)
         captured["api_key_header"] = request.headers.get("x-goog-api-key")
@@ -221,7 +222,14 @@ def test_enhance_mission_brief_succeeds_with_mocked_gemini_transport() -> None:
             json={
                 "candidates": [
                     {
-                        "content": {"parts": [{"text": valid_text}]},
+                        "content": {
+                            "parts": [
+                                {"text": "Internal reasoning should be ignored", "thought": True},
+                                {"inlineData": {"mimeType": "text/plain", "data": "abc"}},
+                                {"text": part_one},
+                                {"text": part_two},
+                            ]
+                        },
                         "finishReason": "STOP",
                     }
                 ]
@@ -232,80 +240,112 @@ def test_enhance_mission_brief_succeeds_with_mocked_gemini_transport() -> None:
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": "super-secret-api-key",
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
             "STARNEST_GENAI_TIMEOUT_SECONDS": "5",
         }
     )
 
-    result = enhance_mission_brief(
-        environment="desert",
-        difficulty=3,
-        baseline_brief="Baseline desert rescue the stranded rover level 3 challenges.",
-        config=cfg,
-        transport=httpx.MockTransport(_handler),
+    result = asyncio.run(
+        enhance_mission_brief(
+            environment="desert",
+            difficulty=3,
+            baseline_brief="Baseline desert rescue the stranded rover level 3 challenges.",
+            config=cfg,
+            transport=httpx.MockTransport(_handler),
+        )
     )
 
-    assert result == valid_text
+    assert result == f"{part_one} {part_two}"
+    assert "Internal reasoning" not in result
     assert captured["calls"] == 1
     assert captured["url"] == (
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.1-flash-lite:generateContent"
     )
     assert "super-secret-api-key" not in str(captured["url"])
     assert captured["api_key_header"] == "super-secret-api-key"
 
 
+def test_enhance_mission_brief_rejects_unready_config() -> None:
+    """Unready GenAIConfig fails immediately without opening transport."""
+    cfg = load_genai_config({})
+    with pytest.raises(ProviderEnhancementError) as exc_info:
+        asyncio.run(
+            enhance_mission_brief(
+                environment="desert",
+                difficulty=3,
+                baseline_brief="Baseline desert rescue the stranded rover level 3 challenges.",
+                config=cfg,
+            )
+        )
+    assert exc_info.value.reason == "genai_disabled"
+
+
 @pytest.mark.parametrize(
     ("status_code", "json_body", "expected_reason"),
     [
+        (400, {"error": {"message": "bad request"}}, "provider_request_rejected"),
         (401, {"error": {"message": "bad key"}}, "provider_auth_error"),
         (403, {"error": {"message": "denied"}}, "provider_permission_error"),
         (404, {"error": {"message": "missing model"}}, "provider_model_unavailable"),
         (429, {"error": {"message": "quota"}}, "provider_rate_limited"),
         (500, {"error": {"message": "internal"}}, "provider_unavailable"),
         (503, {"error": {"message": "down"}}, "provider_unavailable"),
-        (
-            200,
-            {"promptFeedback": {"blockReason": "SAFETY"}},
-            "provider_blocked",
-        ),
+        (200, {"promptFeedback": {"blockReason": "SAFETY"}}, "provider_blocked"),
         (
             200,
             {"candidates": [{"finishReason": "SAFETY", "content": {"parts": []}}]},
             "provider_blocked",
         ),
+        (
+            200,
+            {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "x"}]}}]},
+            "provider_truncated",
+        ),
+        (200, ["not-a-dict"], "provider_invalid_response"),
         (200, {"candidates": []}, "provider_invalid_response"),
+        (200, {"candidates": ["malformed"]}, "provider_invalid_response"),
+        (200, {"candidates": [{}]}, "provider_invalid_response"),
+        (200, {"candidates": [{"content": {}}]}, "provider_invalid_response"),
+        (
+            200,
+            {"candidates": [{"content": {"parts": [{"text": "   "}]}}]},
+            "provider_invalid_response",
+        ),
         (200, {"unexpected": "shape"}, "provider_invalid_response"),
     ],
 )
 def test_enhance_mission_brief_maps_provider_failures_safely(
     status_code: int,
-    json_body: dict[str, object],
+    json_body: object,
     expected_reason: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Provider HTTP errors and blocked/malformed responses fail safely without leaking keys."""
+    """Provider HTTP errors and blocked/truncated/malformed responses fail safely."""
     secret = "gemini-secret-never-leak"
 
-    def _handler(_request: httpx.Request) -> httpx.Response:
+    async def _handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(status_code, json=json_body)
 
     cfg = load_genai_config(
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": secret,
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
             "STARNEST_GENAI_TIMEOUT_SECONDS": "5",
         }
     )
 
     with caplog.at_level(logging.DEBUG):
         with pytest.raises(ProviderEnhancementError) as exc_info:
-            enhance_mission_brief(
-                environment="desert",
-                difficulty=3,
-                baseline_brief="Baseline desert rescue the stranded rover level 3 challenges.",
-                config=cfg,
-                transport=httpx.MockTransport(_handler),
+            asyncio.run(
+                enhance_mission_brief(
+                    environment="desert",
+                    difficulty=3,
+                    baseline_brief="Baseline desert rescue the stranded rover level 3 challenges.",
+                    config=cfg,
+                    transport=httpx.MockTransport(_handler),
+                )
             )
 
     assert exc_info.value.reason == expected_reason
@@ -327,7 +367,7 @@ def test_enhance_mission_brief_handles_network_exceptions_without_retries(
     """Network errors fail in a single bounded attempt without retries."""
     attempts = 0
 
-    def _handler(_request: httpx.Request) -> httpx.Response:
+    async def _handler(_request: httpx.Request) -> httpx.Response:
         nonlocal attempts
         attempts += 1
         raise exc_to_raise
@@ -336,18 +376,20 @@ def test_enhance_mission_brief_handles_network_exceptions_without_retries(
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": "secret-key",
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
             "STARNEST_GENAI_TIMEOUT_SECONDS": "5",
         }
     )
 
     with pytest.raises(ProviderEnhancementError) as exc_info:
-        enhance_mission_brief(
-            environment="ice field",
-            difficulty=2,
-            baseline_brief="Baseline ice field brief with level 2 challenges.",
-            config=cfg,
-            transport=httpx.MockTransport(_handler),
+        asyncio.run(
+            enhance_mission_brief(
+                environment="ice field",
+                difficulty=2,
+                baseline_brief="Baseline ice field brief with level 2 challenges.",
+                config=cfg,
+                transport=httpx.MockTransport(_handler),
+            )
         )
 
     assert attempts == 1
@@ -357,78 +399,126 @@ def test_enhance_mission_brief_handles_network_exceptions_without_retries(
 def test_enhance_mission_brief_rejects_malformed_json_response() -> None:
     """Non-JSON provider payloads raise safe provider_invalid_response error."""
 
-    def _handler(_request: httpx.Request) -> httpx.Response:
+    async def _handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"not-valid-json")
 
     cfg = load_genai_config(
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": "secret-key",
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
         }
     )
 
     with pytest.raises(ProviderEnhancementError) as exc_info:
-        enhance_mission_brief(
-            environment="ice field",
-            difficulty=2,
-            baseline_brief="Baseline ice field brief with level 2 challenges.",
-            config=cfg,
-            transport=httpx.MockTransport(_handler),
+        asyncio.run(
+            enhance_mission_brief(
+                environment="ice field",
+                difficulty=2,
+                baseline_brief="Baseline ice field brief with level 2 challenges.",
+                config=cfg,
+                transport=httpx.MockTransport(_handler),
+            )
         )
     assert exc_info.value.reason == "provider_invalid_response"
 
 
-def test_enhance_mission_brief_enforces_total_wall_clock_deadline(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Slow streaming response exceeding total deadline fails as provider_timeout."""
-    ticks = iter((100.0, 106.0))
-    monkeypatch.setattr("app.services.llm_enhancer.time.monotonic", lambda: next(ticks))
+def test_enhance_mission_brief_enforces_strict_deadline_on_delayed_headers() -> None:
+    """Delayed connect/header wait is cancelled strictly at configured timeout."""
 
-    def _handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=b'{"candidates": []}')
+    async def _slow_headers(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.5)
+        return httpx.Response(200, json={"candidates": []})
 
     cfg = load_genai_config(
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": "secret-key",
-            "GEMINI_MODEL": "gemini-2.5-flash",
-            "STARNEST_GENAI_TIMEOUT_SECONDS": "5",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
+            "STARNEST_GENAI_TIMEOUT_SECONDS": "0.08",
         }
     )
 
+    t0 = time.monotonic()
     with pytest.raises(ProviderEnhancementError) as exc_info:
-        enhance_mission_brief(
-            environment="ice field",
-            difficulty=2,
-            baseline_brief="Baseline ice field brief with level 2 challenges.",
-            config=cfg,
-            transport=httpx.MockTransport(_handler),
+        asyncio.run(
+            enhance_mission_brief(
+                environment="ice field",
+                difficulty=2,
+                baseline_brief="Baseline ice field brief with level 2 challenges.",
+                config=cfg,
+                transport=httpx.MockTransport(_slow_headers),
+            )
         )
+    elapsed = time.monotonic() - t0
     assert exc_info.value.reason == "provider_timeout"
+    assert elapsed < 0.35
+
+
+def test_enhance_mission_brief_enforces_strict_deadline_and_closes_slow_trickle_stream() -> None:
+    """Slow trickle response body is cancelled by asyncio.timeout and closes the stream."""
+    stream_state = {"closed": False}
+
+    class _TrickleStream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(20):
+                yield b" "
+                await asyncio.sleep(0.03)
+
+        async def aclose(self) -> None:
+            stream_state["closed"] = True
+
+    async def _trickle_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=_TrickleStream())
+
+    cfg = load_genai_config(
+        {
+            "STARNEST_GENAI_ENABLED": "true",
+            "GEMINI_API_KEY": "secret-key",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
+            "STARNEST_GENAI_TIMEOUT_SECONDS": "0.09",
+        }
+    )
+
+    t0 = time.monotonic()
+    with pytest.raises(ProviderEnhancementError) as exc_info:
+        asyncio.run(
+            enhance_mission_brief(
+                environment="ice field",
+                difficulty=2,
+                baseline_brief="Baseline ice field brief with level 2 challenges.",
+                config=cfg,
+                transport=httpx.MockTransport(_trickle_handler),
+            )
+        )
+    elapsed = time.monotonic() - t0
+    assert exc_info.value.reason == "provider_timeout"
+    assert elapsed < 0.35
+    assert stream_state["closed"] is True
 
 
 def test_enhance_mission_brief_rejects_oversized_provider_response() -> None:
     """Provider responses exceeding MAX_RESPONSE_BYTES fail safely."""
 
-    def _handler(_request: httpx.Request) -> httpx.Response:
+    async def _handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"x" * 70_000)
 
     cfg = load_genai_config(
         {
             "STARNEST_GENAI_ENABLED": "true",
             "GEMINI_API_KEY": "secret-key",
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.1-flash-lite",
         }
     )
 
     with pytest.raises(ProviderEnhancementError) as exc_info:
-        enhance_mission_brief(
-            environment="ice field",
-            difficulty=2,
-            baseline_brief="Baseline ice field brief with level 2 challenges.",
-            config=cfg,
-            transport=httpx.MockTransport(_handler),
+        asyncio.run(
+            enhance_mission_brief(
+                environment="ice field",
+                difficulty=2,
+                baseline_brief="Baseline ice field brief with level 2 challenges.",
+                config=cfg,
+                transport=httpx.MockTransport(_handler),
+            )
         )
     assert exc_info.value.reason == "provider_invalid_response"
