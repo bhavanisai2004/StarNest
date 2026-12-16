@@ -32,7 +32,7 @@ def test_production_app_health_and_no_test_or_business_routes() -> None:
 
     assert prod_client.post("/_test/validate-brief", json={}).status_code == 404
     assert prod_client.post("/generate-brief", json={}).status_code == 400
-    assert prod_client.get("/last-briefs").status_code == 404
+    assert prod_client.get("/last-briefs").status_code == 200
 
 
 def test_http_accepts_valid_request_with_normalization(validation_client: TestClient) -> None:

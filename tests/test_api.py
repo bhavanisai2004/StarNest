@@ -303,10 +303,10 @@ def test_openapi_spec_documents_generate_brief_with_400_and_no_422(
     assert "ErrorResponse" in spec["components"]["schemas"]
 
 
-# API-11 — Existing functionality & no premature M04/test routes
-def test_existing_health_and_unimplemented_m04_routes() -> None:
-    """Production app keeps /health alive while M04 /last-briefs and test routes stay absent."""
+# API-11 — Existing functionality & no test routes exposed
+def test_existing_health_and_no_test_routes() -> None:
+    """Production app keeps /health and /last-briefs active while test routes stay absent."""
     prod_client = TestClient(app)
     assert prod_client.get("/health").status_code == 200
-    assert prod_client.get("/last-briefs").status_code == 404
+    assert prod_client.get("/last-briefs").status_code == 200
     assert prod_client.post("/_test/validate-brief", json={}).status_code == 404
