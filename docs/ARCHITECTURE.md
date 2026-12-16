@@ -36,8 +36,8 @@ StarNest is a single-process Python web application built with **FastAPI** and s
 - **`app/schemas.py` (Implemented M02):** Defines `MissionBriefRequest`, `MissionBriefResponse`, `ValidationErrorDetail`, and `ErrorResponse`. Uses `ConfigDict(extra="forbid")` to reject unexpected extra fields as an explicit security/correctness decision, and `mode="before"` validators delegating directly to `validate_environment` and `validate_difficulty` so Pydantic cannot silently coerce `"3"`, `3.0`, or `bool` values.
 - **`app/services/mission_catalog.py` (Implemented M01):** Stores immutable (`MappingProxyType`, frozen dataclasses, tuples) profiles for the five canonical environments, difficulty tiers `1`–`5`, and dynamic mission templates (`MISSION_TEMPLATES`).
 - **`app/services/generator.py` (Implemented M01, Shared Validation M02):** Pure Python mission brief generator (`generate_mission_brief(environment, difficulty, *, rng=None)`) and shared validation helpers (`validate_environment`, `validate_difficulty`) ensuring identical validation behavior across service calls and FastAPI endpoints.
-- **`app/services/history.py` (Planned M04):** Single-process in-memory store backed by `collections.deque(maxlen=5)` exposing `add(record)` and `list_recent()` (`FR-04`).
-- **`app/main.py` (Implemented M02–M03):** `create_app()` initializes FastAPI metadata, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, customizes OpenAPI (`_configure_openapi`) to advertise `HTTP 400` instead of `HTTP 422`, and exposes `GET /health` and `POST /generate-brief` (`GET /last-briefs` pending `M04`).
+- **`app/services/history.py` (Implemented M04):** Thread-safe, process-local in-memory store (`MissionHistory`) backed by `collections.deque(maxlen=5)` and `threading.Lock`, exposing `add(mission_brief)` and `get_recent()` returning newest-first independent list snapshots (`FR-04`).
+- **`app/main.py` (Implemented M02–M04):** `create_app()` initializes FastAPI metadata, instantiates an isolated `MissionHistory` per application instance, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, customizes OpenAPI (`_configure_openapi`) to advertise `HTTP 400` instead of `HTTP 422`, and exposes `GET /health`, `POST /generate-brief`, and `GET /last-briefs`.
 - **`frontend/` (Planned M04):** Static HTML, CSS, and vanilla JavaScript client calling `POST /generate-brief` and `GET /last-briefs` via `fetch()`.
 
 ---
@@ -69,12 +69,12 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 5. `POST /generate-brief` returns a JSON object containing `environment`, `difficulty`, and `mission_brief`.
 6. The service interface stays cleanly decoupled so an optional GenAI/LLM enhancement boundary (`Option C`) can be evaluated later without modifying API validation or breaking offline reliability.
 
-### 4.4 Mission History Lifecycle
-1. History starts empty (`deque(maxlen=5)`) when the FastAPI app initializes.
-2. Only **successful** `POST /generate-brief` calls append a brief description/entry to the `deque`.
-3. Failed requests (`HTTP 400`) never touch the history store.
-4. Once 5 entries exist, appending a 6th automatically evicts the oldest entry in $O(1)$ time.
-5. `GET /last-briefs` returns a **JSON array** containing up to 5 mission descriptions, ordered **newest first**.
+### 4.4 Mission History Lifecycle & Architectural Rationale
+1. **Isolated Per-App Initialization:** Each `create_app()` call constructs its own `MissionHistory()` instance (no module-level global mutable history shared across independent app instances).
+2. **Why `collections.deque(maxlen=5)`:** Provides $O(1)$ append with automatic eviction of the oldest item once capacity `5` is exceeded, avoiding manual list slicing or external database/Redis infrastructure.
+3. **Success-Only Recording:** `POST /generate-brief` constructs and validates `MissionBriefResponse` first, then calls `history.add(response.mission_brief)`. Invalid (`HTTP 400`) requests and failed generations (`HTTP 500`) never enter history; repeated identical valid mission descriptions are preserved as distinct entries.
+4. **Newest-First Snapshots & Thread Safety:** `get_recent()` acquires `threading.Lock` and returns `list(reversed(self._items))`, guaranteeing newest-first ordering, safe concurrent access across threaded requests, and an independent list copy so caller mutation cannot affect internal state.
+5. **Process-Local Limitation:** History is in-memory within a single Python worker process (intended for local single-worker assessment runs). It does not persist across server restarts and is not shared across multiple worker processes.
 
 ### 4.5 Error Handling Summary
 - **Structured HTTP 400 Contract (`ErrorResponse`):**
@@ -100,16 +100,18 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 StarNest/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                    # (Implemented M02–M03) FastAPI app, HTTP 400 handler, GET /health, POST /generate-brief (GET /last-briefs M04)
+│   ├── main.py                    # (Implemented M02–M04) FastAPI app, HTTP 400 handler, /health, /generate-brief, /last-briefs
 │   ├── schemas.py                 # (Implemented M02–M03) Pydantic models, OpenAPI examples, & strict validators
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py     # (Implemented M01) Immutable environments, difficulties, templates
 │       ├── generator.py           # (Implemented M01) Mission brief generation engine & validators
-│       └── history.py             # (Planned M04) In-memory deque(maxlen=5) history store
+│       └── history.py             # (Implemented M04) Thread-safe deque(maxlen=5) MissionHistory store
 ├── frontend/                      # (Planned M05) Lightweight HTML/CSS/JS UI
 ├── tests/
-│   ├── test_api.py                # (Implemented M03) 54 REST API acceptance & OpenAPI tests
+│   ├── test_api.py                # (Implemented M03) 55 REST API acceptance & OpenAPI tests
+│   ├── test_history.py            # (Implemented M04) 7 MissionHistory unit tests
+│   ├── test_history_api.py        # (Implemented M04) 9 GET /last-briefs integration tests
 │   ├── test_mission_generator.py  # (Implemented M01) 116 pytest unit tests
 │   ├── test_schemas.py            # (Implemented M02) 69 Pydantic schema unit tests
 │   └── test_error_handling.py     # (Implemented M02) 29 FastAPI HTTP 400 & health tests

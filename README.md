@@ -2,9 +2,9 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M03 — REST API Development and Integration` (`POST /generate-brief` implemented, Swagger/OpenAPI updated to reflect `HTTP 400`, and `269` automated tests + live Uvicorn verification passing).
+> **Current Milestone:** `M04 — Mission History Management` (`MissionHistory` in-memory `deque(maxlen=5)` service and `GET /last-briefs` implemented and verified with `285` passing tests and live Uvicorn verification).
 >
-> Mission history (`GET /last-briefs` in `M04`) and frontend UI (`M05`) remain **pending**.
+> Frontend UI (`M05`) remains **pending**.
 
 ## Project Status
 
@@ -13,16 +13,16 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 | **M00** | Requirement analysis, architecture, and project foundation | Accepted (`bbb72b9`) |
 | **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Accepted (`584c895`) |
 | **M02** | Strict Pydantic schemas, FastAPI foundation, `HTTP 400` handler | Accepted (`a51842c`) |
-| **M03** | REST API (`POST /generate-brief`) & OpenAPI documentation | Implemented & Verified |
-| **M04** | In-memory mission history (`GET /last-briefs`) | Pending |
+| **M03** | REST API (`POST /generate-brief`) & OpenAPI documentation | Accepted (`5256cb7`) |
+| **M04** | In-memory mission history (`GET /last-briefs`) | Implemented & Verified |
 | **M05** | Lightweight space-themed web UI (`frontend/`) | Pending |
 
-## Planned Technology Stack
+## Chosen Technology Stack
 
 - **Backend:** Python 3.14, FastAPI, Pydantic, Uvicorn
-- **Testing & Quality:** Pytest, HTTPX, Pytest-cov, Ruff
-- **Frontend:** HTML, CSS, and vanilla JavaScript
-- **State:** In-memory `collections.deque(maxlen=5)`
+- **Testing & Quality:** Pytest, HTTPX *(engineering choice for API testing)*, Pytest-cov, Ruff
+- **Frontend:** HTML, CSS, and vanilla JavaScript *(pending M05)*
+- **State:** Process-local in-memory `collections.deque(maxlen=5)`
 - **Version Control:** Git and GitHub
 
 ## Repository Structure
@@ -36,11 +36,14 @@ StarNest/
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py
-│       └── generator.py
+│       ├── generator.py
+│       └── history.py
 ├── frontend/
 ├── tests/
 │   ├── test_api.py
 │   ├── test_error_handling.py
+│   ├── test_history.py
+│   ├── test_history_api.py
 │   ├── test_mission_generator.py
 │   └── test_schemas.py
 ├── docs/
@@ -145,6 +148,23 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/generate-brief" -Method Post -Cont
 }
 ```
 
-### `GET /last-briefs` (Pending M04)
+### `GET /last-briefs` (Implemented)
 
-- Returns a JSON array of up to 5 recent mission descriptions, newest first.
+Returns a JSON array of up to the **five most recently generated mission descriptions**, ordered **newest first**.
+
+- **Storage Behavior:** Uses a process-local, thread-safe in-memory `collections.deque(maxlen=5)`. Intended for single-worker local demo execution; history resets on server restart and is not shared across separate worker processes.
+- **Empty History (`HTTP 200`):** `[]`
+- **Populated History (`HTTP 200`):**
+
+```json
+[
+  "Most recently generated mission description...",
+  "Previous mission description..."
+]
+```
+
+**PowerShell Example (`Invoke-RestMethod`):**
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/last-briefs" -Method Get
+```

@@ -158,7 +158,7 @@
 - **Exact Warning:** `StarletteDeprecationWarning: Using 'httpx' with 'starlette.testclient' is deprecated; install 'httpx2' instead.`
 - **Root Cause:** `starlette==1.10.0` (`starlette/testclient.py` lines 28–44, pulled by `fastapi==0.168.1`) prefers `httpx2` for `TestClient` and warns when falling back to `httpx==0.29.0`.
 - **Runtime Impact:** None (`starlette.testclient` is only used during pytest runs, never by the Uvicorn runtime app).
-- **Decision:** Retained `httpx==0.29.0` to stay aligned with the assessment's proposed `HTTPX` stack without adding unrequested dependencies (`httpx2`). Documented as a known, non-blocking test-client warning.
+- **Decision:** Retained `httpx==0.29.0` as our chosen engineering test-client dependency (not mandated by AidenAI) without adding unrequested dependencies (`httpx2`). Documented as a known, non-blocking test-client warning.
 
 ### 3. Design Decisions & Trade-offs
 1. **Direct Route in `app/main.py`:** Implemented `POST /generate-brief` directly in `create_app()` rather than introducing an unnecessary router module for a single business endpoint.
@@ -178,3 +178,38 @@
 ### 5. Candidate Review Status & Next Milestone
 - **Candidate Review Status:** Pending independent review.
 - **Next Milestone:** `M04 — Mission History Management` (`app/services/history.py` using `collections.deque(maxlen=5)` and `GET /last-briefs`).
+
+---
+
+## Milestone M04 — Mission History Management
+
+**Date:** 2026-12-16
+**Status:** `READY_FOR_REVIEW`
+
+### 1. Files Created and Modified
+- `tests/test_history.py`: Created 7 unit tests covering empty history, single/5/6+ retention, newest-first ordering, snapshot isolation, repeated identical descriptions, and concurrent `ThreadPoolExecutor` safety (`TH-01`–`TH-05`, `TH-10`, `TH-12`, `TH-13`).
+- `tests/test_history_api.py`: Created 9 integration tests covering `GET /last-briefs`, eviction on 6th request, invalid/empty/malformed isolation, simulated generator crash (`HTTP 500`), per-app isolation, concurrent requests, repeated descriptions, and OpenAPI schema (`TH-01`–`TH-15`).
+- `tests/test_error_handling.py`, `tests/test_api.py`: Updated the two route-existence assertions for `GET /last-briefs` from `404` to `200` (`TH-14`).
+- `app/services/history.py`: Implemented `MissionHistory` using `collections.deque(maxlen=5)` and `threading.Lock`.
+- `app/main.py`: Instantiated `MissionHistory()` inside `create_app()`, appended successful `MissionBriefResponse.mission_brief` in `POST /generate-brief`, and exposed `GET /last-briefs`.
+- `README.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`: Updated history architecture, limitations, API examples, and traceability; clarified `HTTPX` as an engineering choice rather than an AidenAI requirement.
+
+### 2. Design Decisions & Limitations
+1. **`collections.deque(maxlen=5)`:** Guarantees bounded memory and $O(1)$ automatic eviction of the oldest item once capacity 5 is reached.
+2. **Newest-First Independent Snapshots:** `get_recent()` returns `list(reversed(self._items))` under `threading.Lock`, protecting against concurrent races and preventing caller list mutation from altering internal state.
+3. **Per-Instance App Isolation:** `MissionHistory()` is instantiated inside `create_app()` rather than at module scope so separate app instances never share history.
+4. **Process-Local Limitation:** History lives only in memory for a single worker process (suitable for the local assessment demo); it resets on server restart and is not shared across multiple worker processes.
+
+### 3. Verification Commands & Actual Results
+
+| Check | Command | Actual Result |
+| :--- | :--- | :--- |
+| M04 baseline | `Get-Location; git branch --show-current; git log -1 --oneline; pip check; pytest -q` | `C:\StarNest`, `main`, `5256cb7`, clean tree, `269 passed, 1 warning in 1.53s`. |
+| RED-phase pytest | `pytest -q` and `pytest tests/test_history_api.py -q` | Full run failed collection (`ModuleNotFoundError: No module named 'app.services.history'`); `test_history_api.py` failed `9 failed` (`404 Not Found` on `/last-briefs`). |
+| GREEN-phase + coverage | `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q` | Exit `0`: `285 passed, 1 warning in 2.18s`; `97%` coverage across `app` (`174 Stmts, 3 Miss, 46 Branch, 4 BrPart`; `history.py` `100%`). |
+| Ruff lint & format | `ruff check .; ruff format --check .` | Exit `0`: `All checks passed!`, `19 files already formatted`. |
+| Live Uvicorn 11-step check | `uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000` + `httpx` sequence | All 11 steps passed (`[]` -> 5 missions -> 6th evicts oldest -> invalid `400` leaves unchanged -> newest-first verified -> `/docs` `200` -> `/openapi.json` `200` array of strings), then server stopped cleanly. |
+
+### 4. Candidate Review Status & Next Milestone
+- **Candidate Review Status:** Pending independent review.
+- **Next Milestone:** `M05 — Frontend Development` (lightweight space-themed HTML/CSS/vanilla JS interface in `frontend/`).
