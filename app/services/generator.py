@@ -13,7 +13,7 @@ from app.services.mission_catalog import (
 )
 
 
-def _validate_environment(environment: str) -> str:
+def validate_environment(environment: object) -> str:
     """Validate and normalize a planetary environment name."""
     if not isinstance(environment, str):
         raise ValueError("Environment must be a non-empty string.")
@@ -31,7 +31,7 @@ def _validate_environment(environment: str) -> str:
     return normalized
 
 
-def _validate_difficulty(difficulty: int) -> int:
+def validate_difficulty(difficulty: object) -> int:
     """Validate strict integer mission difficulty between 1 and 5 inclusive."""
     if isinstance(difficulty, bool) or not isinstance(difficulty, int):
         if difficulty is None or (isinstance(difficulty, str) and not difficulty.strip()):
@@ -82,8 +82,8 @@ def generate_mission_brief(
     Raises:
         ValueError: If ``environment`` is unsupported/empty or ``difficulty`` is invalid.
     """
-    normalized_env = _validate_environment(environment)
-    validated_difficulty = _validate_difficulty(difficulty)
+    normalized_env = validate_environment(environment)
+    validated_difficulty = validate_difficulty(difficulty)
     active_rng = rng if rng is not None else random.Random()
 
     env_profile = ENVIRONMENT_CATALOG[normalized_env]
