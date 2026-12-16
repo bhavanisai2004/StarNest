@@ -38,9 +38,6 @@ StarNest is categorized under AI/ML & GenAI, while its current implementation us
 | **Candidate explainability** | **Excellent** (line-by-line in 1–2 min) | Opaque prompt/API behavior | Very Good (explain deterministic baseline + extension hook) |
 | **Submission deadline fit** | **Ready immediately** | Risky within 6h time-box | Only safe if strictly optional & deferred/isolated |
 
-### Recommendation
-- **Final Recommendation for Submission:** Retain the **verified offline dynamic rule-based engine (`Option A`)** as the complete, zero-risk core for this six-hour assessment, and be completely transparent in the README and demo video that it uses rule-based NLG rather than an LLM.
-- **Separately Scoped Optional Hybrid Proposal (If Authorized Later as M07):**
-  1. Add an optional disabled-by-default adapter `app/services/llm_enhancer.py` gated behind an explicit environment variable (e.g., `STARNEST_ENABLE_LLM=true` + API key).
-  2. Pass the deterministic `generate_mission_brief(...)` output as ground truth to optionally polish phrasing, then verify required phrases (`"rescue the stranded rover"`, `"level 3 challenges"`) are preserved; on any failure, timeout, or missing phrase, fall back immediately to the deterministic brief.
-  3. Test with mocked HTTP responses only so offline `pytest` never depends on live API calls.
+- **Recommendation (Updated M06.1):** Implemented **Option C (Hybrid)** cleanly in `app/config.py`, `app/services/llm_enhancer.py`, and `app/services/mission_orchestrator.py` while keeping `Option A` (`?mode=standard`) as the default offline behavior and automatic fallback.
+- **Current Live Status:** Mocked HTTPX transport, guardrails, and unconfigured fallback are verified (`356 passed`), while live Gemini API testing remains **`LIVE_GEMINI_VERIFICATION_PENDING`** until a candidate-provided `GEMINI_API_KEY` and model are tested.
+- **Documentation:** See [GENAI_ARCHITECTURE.md](GENAI_ARCHITECTURE.md) for the complete prompt, guardrail, deadline, cost, and fallback specification.

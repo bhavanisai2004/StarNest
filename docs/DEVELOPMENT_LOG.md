@@ -283,3 +283,27 @@ Start server: `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --facto
 - `docs/FINAL_TEST_REPORT.md`
 - `docs/SECURITY_REVIEW.md`
 - `docs/ASSESSMENT_READINESS.md`
+
+---
+
+## Milestone M06.1 — Hybrid GenAI Integration, Prompt Engineering, Output Guardrails and Automatic Fallback
+
+**Date:** 2026-12-17
+**Status:** `IMPLEMENTATION_READY_FOR_REVIEW` *(`LIVE_GEMINI_VERIFICATION_PENDING`)*
+
+### 1. Files Created and Modified
+- `pyproject.toml`: Declared `httpx>=0.29.0` as a runtime dependency under `[project.dependencies]`.
+- `.env.example`: Added sanitized template for `STARNEST_GENAI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and `STARNEST_GENAI_TIMEOUT_SECONDS`.
+- `app/config.py`: Implemented immutable `GenAIConfig` and `load_genai_config` (disabled by default; validates model characters and finite timeout `(0, 10]`).
+- `app/services/llm_enhancer.py`: Implemented Gemini Developer API `generateContent` REST client (`x-goog-api-key` header, `system_instruction`, genuine `time.monotonic()` streaming deadline, `65,536`-byte cap, single attempt) + prompt builder + `validate_enhanced_brief` guardrails.
+- `app/services/mission_orchestrator.py`: Implemented `generate_mission_with_mode` generating the verified rule-based baseline first and falling back automatically on disabled/unconfigured/provider/guardrail failures.
+- `app/main.py`: Added optional `mode` query param (`standard` | `genai`), `X-StarNest-Generation-Mode` & `X-StarNest-Fallback-Reason` headers, `HTTP 400` invalid-mode handling, and OpenAPI schema metadata while preserving `MissionBriefResponse` and `GET /last-briefs`.
+- `frontend/index.html`, `frontend/styles.css`, `frontend/app.js`: Added Standard/GenAI mode selector, mode result badge (`Rule-based generated` / `Gemini enhanced` / `Offline fallback`), and concise fallback notice.
+- `tests/test_llm_enhancer.py`, `tests/test_hybrid_generation.py`, `tests/test_frontend.py`: Added 59 new tests (RED phase confirmed `ModuleNotFoundError: No module named 'app.config'` before implementation; GREEN phase passed all `356` tests).
+- `docs/GENAI_ARCHITECTURE.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/SECURITY_REVIEW.md`, `docs/ASSESSMENT_READINESS.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`: Documented hybrid GenAI design, security, and live verification status.
+
+### 2. Verification Summary
+- **Pytest + Coverage:** `356 passed, 0 failed, 0 skipped, 1 warning in 2.90s`; `96%` combined backend statement+branch coverage (`404 Stmts, 11 Miss, 144 Branch, 11 BrPart`).
+- **Ruff & Pip Check:** `ruff check .` (`All checks passed!`), `ruff format --check .` (`28 files already formatted`), `pip check` (`No broken requirements found.`).
+- **Live Server Check (`127.0.0.1:8001`):** Verified `standard` mode (`200`, header `standard`), unconfigured `genai` fallback (`200`, header `fallback`, reason `genai_disabled`), invalid body & invalid `?mode=badmode` (`400`), newest-first 3-item history, and live Chrome DOM showing `Generation Mode` + `Backend Online` + `3 / 5`, then stopped port `8001` cleanly.
+- **Live Gemini Provider Verification:** **`LIVE_GEMINI_VERIFICATION_PENDING`** (no `GEMINI_API_KEY` configured in environment).

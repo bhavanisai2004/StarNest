@@ -2,7 +2,7 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M06 — Premium Quality Refinement, Final Testing and Security Verification` (`297` automated Python tests passing, `98%` backend branch+statement coverage, clean-install reproducibility verified, security review complete, and refined side-by-side Mission Control UI with inline SVG terrain icons).
+> **Current Milestone:** `M06.1 — Hybrid GenAI Integration, Prompt Engineering, Output Guardrails and Automatic Fallback` (`356` automated Python tests passing, `96%` backend coverage, optional Gemini REST client with prompt engineering, strict guardrails, bounded deadline, automatic fallback, and frontend Standard/GenAI mode toggle; **`LIVE_GEMINI_VERIFICATION_PENDING`**).
 
 ## Project Status
 
@@ -14,7 +14,8 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 | **M03** | REST API (`POST /generate-brief`) & OpenAPI documentation | Accepted (`5256cb7`) |
 | **M04** | In-memory mission history (`GET /last-briefs`) | Accepted (`32a926d`) |
 | **M05** | Lightweight space-themed web UI (`frontend/`) & same-origin serving | Conditionally Accepted (`4941dc0`) |
-| **M06** | Quality refinement, security audit, reproducibility & readiness | Implemented & Verified *(headless & backend gates passed; manual interactive browser checklist ready)* |
+| **M06** | Quality refinement, security audit, reproducibility & readiness | Accepted (`8812b8f`) |
+| **M06.1** | Hybrid Gemini enhancement (`?mode=genai`), guardrails & fallback | Implemented & Mock-Verified (`LIVE_GEMINI_VERIFICATION_PENDING`) |
 
 ## Chosen Technology Stack
 
@@ -30,13 +31,16 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 StarNest/
 ├── app/
 │   ├── __init__.py
+│   ├── config.py
 │   ├── main.py
 │   ├── schemas.py
 │   └── services/
 │       ├── __init__.py
-│       ├── mission_catalog.py
 │       ├── generator.py
-│       └── history.py
+│       ├── history.py
+│       ├── llm_enhancer.py
+│       ├── mission_catalog.py
+│       └── mission_orchestrator.py
 ├── frontend/
 │   ├── index.html
 │   ├── styles.css
@@ -47,6 +51,8 @@ StarNest/
 │   ├── test_frontend.py
 │   ├── test_history.py
 │   ├── test_history_api.py
+│   ├── test_hybrid_generation.py
+│   ├── test_llm_enhancer.py
 │   ├── test_mission_generator.py
 │   └── test_schemas.py
 ├── docs/
@@ -54,10 +60,12 @@ StarNest/
 │   ├── ASSESSMENT_READINESS.md
 │   ├── DEVELOPMENT_LOG.md
 │   ├── FINAL_TEST_REPORT.md
+│   ├── GENAI_ARCHITECTURE.md
 │   ├── REQUIREMENTS.md
 │   ├── REQUIREMENTS_TRACEABILITY_MATRIX.md
 │   ├── SECURITY_REVIEW.md
 │   └── screenshots/
+├── .env.example
 ├── .gitignore
 ├── README.md
 └── pyproject.toml
@@ -68,6 +76,7 @@ StarNest/
 - [Requirements Specification](docs/REQUIREMENTS.md)
 - [Requirements Traceability Matrix](docs/REQUIREMENTS_TRACEABILITY_MATRIX.md)
 - [Architecture Decision & Design](docs/ARCHITECTURE.md)
+- [Hybrid GenAI Architecture](docs/GENAI_ARCHITECTURE.md)
 - [Final Test Report](docs/FINAL_TEST_REPORT.md)
 - [Security Review](docs/SECURITY_REVIEW.md)
 - [Assessment Readiness & GenAI Evaluation](docs/ASSESSMENT_READINESS.md)
@@ -114,12 +123,25 @@ Served directly by FastAPI on the same origin (`GET /` and `/static/*`):
 
 ## API Reference & Examples
 
-*Note: StarNest uses a deterministic dynamic rule-based natural language generation engine (offline core, not an implemented LLM service).*
+*Note: StarNest defaults to deterministic, offline rule-based natural language generation (`mode=standard`). Optional Gemini Developer API enhancement is available via `?mode=genai` with automatic rule-based fallback (`LIVE_GEMINI_VERIFICATION_PENDING`).*
+
+### Optional GenAI Configuration (PowerShell)
+
+See [.env.example](.env.example). By default `STARNEST_GENAI_ENABLED=false` (zero API key required). To enable optional Gemini enhancement locally:
+
+```powershell
+$env:STARNEST_GENAI_ENABLED = "true"
+$env:GEMINI_API_KEY = "<your-gemini-developer-api-key>"
+$env:GEMINI_MODEL = "gemini-2.5-flash"
+$env:STARNEST_GENAI_TIMEOUT_SECONDS = "5"
+```
 
 - **Supported Environments:** `desert`, `ice field`, `volcanic terrain`, `rocky terrain`, `alien forest`
 - **Difficulty Range:** Strict integer `1`–`5` (booleans, fractional numbers, strings, unsupported environments, and empty values return `HTTP 400`)
 
 ### `POST /generate-brief` (Implemented)
+
+Optional query parameter: `?mode=standard` (default) or `?mode=genai`. Response header `X-StarNest-Generation-Mode` reports `standard`, `genai`, or `fallback` (with optional `X-StarNest-Fallback-Reason`). Invalid `mode` values return `HTTP 400`.
 
 **Valid Request (`ice field`, difficulty `2`):**
 

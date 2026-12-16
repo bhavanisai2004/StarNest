@@ -37,7 +37,10 @@ StarNest is a single-process Python web application built with **FastAPI** and s
 - **`app/services/mission_catalog.py` (Implemented M01):** Stores immutable (`MappingProxyType`, frozen dataclasses, tuples) profiles for the five canonical environments, difficulty tiers `1`–`5`, and dynamic mission templates (`MISSION_TEMPLATES`).
 - **`app/services/generator.py` (Implemented M01, Shared Validation M02):** Pure Python mission brief generator (`generate_mission_brief(environment, difficulty, *, rng=None)`) and shared validation helpers (`validate_environment`, `validate_difficulty`) ensuring identical validation behavior across service calls and FastAPI endpoints.
 - **`app/services/history.py` (Implemented M04):** Thread-safe, process-local in-memory store (`MissionHistory`) backed by `collections.deque(maxlen=5)` and `threading.Lock`, exposing `add(mission_brief)` and `get_recent()` returning newest-first independent list snapshots (`FR-04`).
-- **`app/main.py` (Implemented M02–M05):** `create_app()` initializes FastAPI metadata, instantiates an isolated `MissionHistory` per application instance, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, customizes OpenAPI (`_configure_openapi`) to advertise `HTTP 400` instead of `HTTP 422`, exposes `GET /health`, `POST /generate-brief`, and `GET /last-briefs`, and serves `frontend/index.html` at `GET /` plus static assets at `/static` resolved relative to `Path(__file__).resolve().parent.parent / "frontend"` (never exposing unrelated repo files or shadowing API routes).
+- **`app/config.py` (Implemented M06.1):** Server-side `GenAIConfig` loader (`STARNEST_GENAI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `STARNEST_GENAI_TIMEOUT_SECONDS`) disabled by default with strict model-ID and timeout validation.
+- **`app/services/llm_enhancer.py` (Implemented M06.1):** Optional Gemini Developer API `generateContent` REST client using `httpx` with `x-goog-api-key` header auth, prompt engineering, output guardrails, and genuine wall-clock deadline.
+- **`app/services/mission_orchestrator.py` (Implemented M06.1):** Generates the verified baseline brief first, invokes Gemini only when `mode="genai"` and configured, and falls back automatically to the baseline on any provider or guardrail failure.
+- **`app/main.py` (Implemented M02–M06.1):** `create_app()` initializes FastAPI metadata, instantiates an isolated `MissionHistory`, handles `HTTP 400` validation errors, customizes OpenAPI (`HTTP 400`, `?mode` parameter, `X-StarNest-Generation-Mode` header), exposes `/health`, `POST /generate-brief`, `GET /last-briefs`, and serves `frontend/` via `GET /` and `/static`.
 - **`frontend/` (Implemented M05):**
   - `frontend/index.html`: Accessible semantic structure (`STARNEST — Planetary Mission Control`, `"Plan your next expedition."`), environment/difficulty radio-card controls, mission brief output card, and history panel.
   - `frontend/styles.css`: Offline deep-navy/space-black CSS theme with subtle blue/violet accents, CSS starfield/orbit visuals, visible `:focus-visible` outlines, and responsive breakpoints (`900px`, `560px`).
@@ -104,22 +107,27 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 StarNest/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                    # (Implemented M02–M05) FastAPI app, APIs, HTTP 400 handler, GET / & /static
+│   ├── config.py                  # (Implemented M06.1) Server-side GenAI config & strict validation
+│   ├── main.py                    # (Implemented M02–M06.1) FastAPI app, ?mode, headers, HTTP 400, / & /static
 │   ├── schemas.py                 # (Implemented M02–M03) Pydantic models, OpenAPI examples, & strict validators
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py     # (Implemented M01) Immutable environments, difficulties, templates
 │       ├── generator.py           # (Implemented M01) Mission brief generation engine & validators
-│       └── history.py             # (Implemented M04) Thread-safe deque(maxlen=5) MissionHistory store
-├── frontend/                      # (Implemented M05) Offline HTML/CSS/JS Mission Control UI
+│       ├── history.py             # (Implemented M04) Thread-safe deque(maxlen=5) MissionHistory store
+│       ├── llm_enhancer.py        # (Implemented M06.1) Gemini REST client, prompt, & output guardrails
+│       └── mission_orchestrator.py # (Implemented M06.1) Hybrid standard/genai/fallback orchestrator
+├── frontend/                      # (Implemented M05–M06.1) Offline HTML/CSS/JS Mission Control UI
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
 ├── tests/
-│   ├── test_api.py                # (Implemented M03) 55 REST API acceptance & OpenAPI tests
-│   ├── test_frontend.py           # (Implemented M05) 11 same-origin serving & static security tests
-│   ├── test_history.py            # (Implemented M04) 7 MissionHistory unit tests
-│   ├── test_history_api.py        # (Implemented M04) 9 GET /last-briefs integration tests
+│   ├── test_api.py                # (Implemented M03) REST API acceptance & OpenAPI tests
+│   ├── test_frontend.py           # (Implemented M05) Same-origin serving, mode & static security tests
+│   ├── test_history.py            # (Implemented M04) MissionHistory unit tests
+│   ├── test_history_api.py        # (Implemented M04) GET /last-briefs integration tests
+│   ├── test_hybrid_generation.py  # (Implemented M06.1) Hybrid orchestration, fallback & header tests
+│   ├── test_llm_enhancer.py       # (Implemented M06.1) Config, prompt, guardrails & MockTransport tests
 │   ├── test_mission_generator.py  # (Implemented M01) 116 pytest unit tests
 │   ├── test_schemas.py            # (Implemented M02) 69 Pydantic schema unit tests
 │   └── test_error_handling.py     # (Implemented M02) 29 FastAPI HTTP 400 & health tests
