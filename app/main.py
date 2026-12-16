@@ -205,7 +205,7 @@ def create_app() -> FastAPI:
         },
         summary="Generate a planetary expedition mission brief",
     )
-    def generate_brief(
+    async def generate_brief(
         payload: MissionBriefRequest,
         response: Response,
         mode: Annotated[
@@ -224,7 +224,7 @@ def create_app() -> FastAPI:
         When '?mode=genai' is requested, attempts optional Gemini enhancement with
         output guardrails and falls back automatically to the baseline if unavailable.
         """
-        generation = generate_mission_with_mode(
+        generation = await generate_mission_with_mode(
             payload.environment,
             payload.difficulty,
             mode=mode,

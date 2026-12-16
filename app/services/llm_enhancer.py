@@ -1,8 +1,8 @@
 """Optional Gemini Developer API mission enhancer with prompt engineering and guardrails."""
 
+import asyncio
 import json
 import re
-import time
 
 import httpx
 
@@ -24,6 +24,8 @@ _SYSTEM_INSTRUCTION = (
 MIN_ENHANCED_LENGTH: int = 80
 MAX_ENHANCED_LENGTH: int = 900
 MAX_RESPONSE_BYTES: int = 65_536
+MAX_OUTPUT_TOKENS: int = 360
+MAX_PROVIDER_DEADLINE_SECONDS: float = 8.5
 
 _LEVEL_NUMBER_PATTERN = re.compile(r"\blevel\s+([1-5])\b", re.IGNORECASE)
 _REFUSAL_MARKERS = (
@@ -145,8 +147,8 @@ def validate_enhanced_brief(candidate: object, environment: str, difficulty: int
     return text
 
 
-def _build_default_transport() -> httpx.BaseTransport | None:
-    """Provide default HTTPX transport (isolated for deterministic testing)."""
+def _build_default_transport() -> httpx.AsyncBaseTransport | None:
+    """Provide default async HTTPX transport (isolated for deterministic testing)."""
     return None
 
 
@@ -185,8 +187,14 @@ def _extract_candidate_text(payload: object) -> str:
     if not isinstance(first, dict):
         raise ProviderEnhancementError("provider_invalid_response", "Malformed candidate entry.")
 
-    if first.get("finishReason") in _BLOCKED_FINISH_REASONS:
+    finish_reason = first.get("finishReason")
+    if finish_reason in _BLOCKED_FINISH_REASONS:
         raise ProviderEnhancementError("provider_blocked", "Candidate blocked by provider.")
+    if finish_reason == "MAX_TOKENS":
+        raise ProviderEnhancementError(
+            "provider_truncated",
+            "Candidate output was truncated at token limit.",
+        )
 
     content = first.get("content")
     if not isinstance(content, dict):
@@ -199,7 +207,9 @@ def _extract_candidate_text(payload: object) -> str:
     text_chunks = [
         part["text"]
         for part in parts
-        if isinstance(part, dict) and isinstance(part.get("text"), str)
+        if isinstance(part, dict)
+        and part.get("thought") is not True
+        and isinstance(part.get("text"), str)
     ]
     combined = " ".join(chunk.strip() for chunk in text_chunks if chunk.strip())
     if not combined:
@@ -207,15 +217,15 @@ def _extract_candidate_text(payload: object) -> str:
     return combined
 
 
-def enhance_mission_brief(
+async def enhance_mission_brief(
     *,
     environment: str,
     difficulty: int,
     baseline_brief: str,
     config: GenAIConfig,
-    transport: httpx.BaseTransport | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
-    """Enhance a baseline mission brief using Gemini REST API with bounded deadline."""
+    """Enhance a baseline mission brief using Gemini REST API under a strict asyncio deadline."""
     if not config.is_ready:
         raise ProviderEnhancementError(
             config.config_issue or "invalid_configuration",
@@ -229,7 +239,7 @@ def enhance_mission_brief(
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
         "generationConfig": {
             "temperature": 0.4,
-            "maxOutputTokens": 240,
+            "maxOutputTokens": MAX_OUTPUT_TOKENS,
         },
     }
     headers = {
@@ -237,44 +247,36 @@ def enhance_mission_brief(
         "x-goog-api-key": config.api_key,
     }
 
-    total_budget = min(config.timeout_seconds, 9.0)
-    deadline = time.monotonic() + total_budget
+    total_budget = min(config.timeout_seconds, MAX_PROVIDER_DEADLINE_SECONDS)
     effective_transport = transport if transport is not None else _build_default_transport()
 
     try:
         timeout = httpx.Timeout(total_budget, connect=min(2.0, total_budget))
-        with httpx.Client(timeout=timeout, transport=effective_transport) as client:
-            with client.stream("POST", url, headers=headers, json=request_body) as response:
-                if response.status_code != 200:
-                    raise _map_status_error(response.status_code)
+        async with asyncio.timeout(total_budget):
+            async with httpx.AsyncClient(timeout=timeout, transport=effective_transport) as client:
+                async with client.stream("POST", url, headers=headers, json=request_body) as resp:
+                    if resp.status_code != 200:
+                        raise _map_status_error(resp.status_code)
 
-                raw_chunks: list[bytes] = []
-                total_bytes = 0
-                for chunk in response.iter_bytes():
-                    if time.monotonic() > deadline:
-                        raise ProviderEnhancementError(
-                            "provider_timeout",
-                            "Provider total request deadline exceeded.",
-                        )
-                    total_bytes += len(chunk)
-                    if total_bytes > MAX_RESPONSE_BYTES:
-                        raise ProviderEnhancementError(
-                            "provider_invalid_response",
-                            "Provider response exceeded byte limit.",
-                        )
-                    raw_chunks.append(chunk)
-
-        if time.monotonic() > deadline:
-            raise ProviderEnhancementError(
-                "provider_timeout",
-                "Provider total request deadline exceeded.",
-            )
+                    raw_chunks: list[bytes] = []
+                    total_bytes = 0
+                    async for chunk in resp.aiter_bytes():
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_RESPONSE_BYTES:
+                            raise ProviderEnhancementError(
+                                "provider_invalid_response",
+                                "Provider response exceeded byte limit.",
+                            )
+                        raw_chunks.append(chunk)
 
         payload = json.loads(b"".join(raw_chunks).decode("utf-8"))
     except ProviderEnhancementError:
         raise
-    except httpx.TimeoutException as exc:
-        raise ProviderEnhancementError("provider_timeout", "Provider request timed out.") from exc
+    except (TimeoutError, httpx.TimeoutException) as exc:
+        raise ProviderEnhancementError(
+            "provider_timeout",
+            "Provider request exceeded total deadline.",
+        ) from exc
     except httpx.RequestError as exc:
         raise ProviderEnhancementError(
             "provider_connection_error",

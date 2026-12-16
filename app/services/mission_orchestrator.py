@@ -21,7 +21,7 @@ class MissionGenerationResult:
     fallback_reason: str | None = None
 
 
-def generate_mission_with_mode(
+async def generate_mission_with_mode(
     environment: str,
     difficulty: int,
     *,
@@ -53,7 +53,7 @@ def generate_mission_with_mode(
         )
 
     try:
-        enhanced_brief = enhance_mission_brief(
+        enhanced_brief = await enhance_mission_brief(
             environment=environment,
             difficulty=difficulty,
             baseline_brief=baseline_brief,
