@@ -29,6 +29,14 @@ def test_genai_disabled_by_default() -> None:
     assert cfg.config_issue == "genai_disabled"
 
 
+def test_genai_invalid_enabled_flag_rejected() -> None:
+    """Invalid boolean flag value marks configuration invalid cleanly."""
+    cfg = load_genai_config({"STARNEST_GENAI_ENABLED": "maybe"})
+    assert cfg.enabled is False
+    assert cfg.is_ready is False
+    assert cfg.config_issue == "invalid_configuration"
+
+
 def test_genai_enabled_missing_api_key() -> None:
     """Enabled GenAI without GEMINI_API_KEY reports missing_credentials cleanly."""
     cfg = load_genai_config(
@@ -142,6 +150,7 @@ def test_guardrails_accept_valid_enhanced_brief() -> None:
 @pytest.mark.parametrize(
     "bad_output",
     [
+        123,
         "",
         "   ",
         "Too short for desert level 3 challenges to rescue the stranded rover.",
@@ -350,6 +359,61 @@ def test_enhance_mission_brief_rejects_malformed_json_response() -> None:
 
     def _handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"not-valid-json")
+
+    cfg = load_genai_config(
+        {
+            "STARNEST_GENAI_ENABLED": "true",
+            "GEMINI_API_KEY": "secret-key",
+            "GEMINI_MODEL": "gemini-2.5-flash",
+        }
+    )
+
+    with pytest.raises(ProviderEnhancementError) as exc_info:
+        enhance_mission_brief(
+            environment="ice field",
+            difficulty=2,
+            baseline_brief="Baseline ice field brief with level 2 challenges.",
+            config=cfg,
+            transport=httpx.MockTransport(_handler),
+        )
+    assert exc_info.value.reason == "provider_invalid_response"
+
+
+def test_enhance_mission_brief_enforces_total_wall_clock_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Slow streaming response exceeding total deadline fails as provider_timeout."""
+    ticks = iter((100.0, 106.0))
+    monkeypatch.setattr("app.services.llm_enhancer.time.monotonic", lambda: next(ticks))
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b'{"candidates": []}')
+
+    cfg = load_genai_config(
+        {
+            "STARNEST_GENAI_ENABLED": "true",
+            "GEMINI_API_KEY": "secret-key",
+            "GEMINI_MODEL": "gemini-2.5-flash",
+            "STARNEST_GENAI_TIMEOUT_SECONDS": "5",
+        }
+    )
+
+    with pytest.raises(ProviderEnhancementError) as exc_info:
+        enhance_mission_brief(
+            environment="ice field",
+            difficulty=2,
+            baseline_brief="Baseline ice field brief with level 2 challenges.",
+            config=cfg,
+            transport=httpx.MockTransport(_handler),
+        )
+    assert exc_info.value.reason == "provider_timeout"
+
+
+def test_enhance_mission_brief_rejects_oversized_provider_response() -> None:
+    """Provider responses exceeding MAX_RESPONSE_BYTES fail safely."""
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * 70_000)
 
     cfg = load_genai_config(
         {

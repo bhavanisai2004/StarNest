@@ -1,9 +1,9 @@
 """FastAPI application initialization, HTTP 400 handling, and REST endpoints."""
 
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, JSONResponse
@@ -18,6 +18,7 @@ from app.schemas import (
 from app.services.generator import generate_mission_brief
 from app.services.history import MissionHistory
 from app.services.mission_catalog import MAX_DIFFICULTY, MIN_DIFFICULTY
+from app.services.mission_orchestrator import GenerationMode, generate_mission_with_mode
 
 
 def _clean_pydantic_message(raw_message: str) -> str:
@@ -83,6 +84,8 @@ def _build_validation_error_response(exc: RequestValidationError) -> ErrorRespon
         elif err_type == "extra_forbidden":
             has_extra_fields = True
             msg = "Unexpected field is not allowed."
+        elif loc == ("query", "mode"):
+            msg = "Generation mode must be 'standard' or 'genai'."
         else:
             msg = _clean_pydantic_message(str(err.get("msg", "Invalid input.")))
             if "is required" in msg.lower():
@@ -99,6 +102,8 @@ def _build_validation_error_response(exc: RequestValidationError) -> ErrorRespon
         top_message = (
             "Request contains unsupported fields. Only 'environment' and 'difficulty' are allowed."
         )
+    elif len(details) == 1 and details[0].field == "mode":
+        top_message = "Generation mode must be 'standard' or 'genai'."
     else:
         top_message = (
             "Please provide a supported environment and an integer difficulty between "
@@ -152,8 +157,9 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="StarNest Mission Brief Generator",
         description=(
-            "Fictional planetary expedition mission brief generation service powered by "
-            "dynamic rule-based natural language generation (not an external LLM service)."
+            "Fictional planetary expedition mission brief generation service using "
+            "offline rule-based natural language generation by default, with optional "
+            "Gemini Developer API enhancement (?mode=genai) and automatic fallback."
         ),
         version="0.1.0",
     )
@@ -172,29 +178,68 @@ def create_app() -> FastAPI:
         "/generate-brief",
         response_model=MissionBriefResponse,
         responses={
+            200: {
+                "description": "Mission brief generated successfully.",
+                "headers": {
+                    "X-StarNest-Generation-Mode": {
+                        "description": (
+                            "Actual generation mode used: 'standard', 'genai', or 'fallback'."
+                        ),
+                        "schema": {
+                            "type": "string",
+                            "enum": ["standard", "genai", "fallback"],
+                        },
+                    },
+                    "X-StarNest-Fallback-Reason": {
+                        "description": (
+                            "Safe categorical reason when GenAI falls back to the baseline."
+                        ),
+                        "schema": {"type": "string"},
+                    },
+                },
+            },
             400: {
                 "model": ErrorResponse,
                 "description": "Invalid, missing, or empty input parameters.",
-            }
+            },
         },
         summary="Generate a planetary expedition mission brief",
     )
-    def generate_brief(payload: MissionBriefRequest) -> MissionBriefResponse:
+    def generate_brief(
+        payload: MissionBriefRequest,
+        response: Response,
+        mode: Annotated[
+            GenerationMode,
+            Query(
+                description=(
+                    "Generation mode: 'standard' (default offline rule-based) or "
+                    "'genai' (optional Gemini enhancement with automatic fallback)."
+                ),
+            ),
+        ] = "standard",
+    ) -> MissionBriefResponse:
         """Generate a mission brief for a supported environment and integer difficulty (1-5).
 
-        Uses StarNest's dynamic rule-based natural language generation engine
-        (offline deterministic NLG, not an implemented LLM service). Supported
-        environments: desert, ice field, volcanic terrain, rocky terrain, and
-        alien forest.
+        Defaults to offline rule-based natural language generation ('standard').
+        When '?mode=genai' is requested, attempts optional Gemini enhancement with
+        output guardrails and falls back automatically to the baseline if unavailable.
         """
-        mission_brief = generate_mission_brief(payload.environment, payload.difficulty)
-        response = MissionBriefResponse(
+        generation = generate_mission_with_mode(
+            payload.environment,
+            payload.difficulty,
+            mode=mode,
+            baseline_generator=generate_mission_brief,
+        )
+        result = MissionBriefResponse(
             environment=payload.environment,
             difficulty=payload.difficulty,
-            mission_brief=mission_brief,
+            mission_brief=generation.mission_brief,
         )
-        history.add(response.mission_brief)
-        return response
+        history.add(result.mission_brief)
+        response.headers["X-StarNest-Generation-Mode"] = generation.generation_mode
+        if generation.fallback_reason is not None:
+            response.headers["X-StarNest-Fallback-Reason"] = generation.fallback_reason
+        return result
 
     @application.get(
         "/last-briefs",
