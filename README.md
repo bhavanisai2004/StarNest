@@ -2,18 +2,18 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M00 — Requirement Analysis, Architecture and Project Foundation`
+> **Current Milestone:** `M01 — Mission Generation Engine` (`app/services/mission_catalog.py`, `app/services/generator.py`, and `tests/test_mission_generator.py` implemented and verified).
 >
-> Application code, REST endpoints, frontend UI, and automated tests are **pending** upcoming milestones (`M01+`).
+> REST endpoints (`M02`), frontend UI (`M04`), and full API tests remain **pending**.
 
 ## Project Status
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
-| **M00** | Requirement analysis, architecture, and project foundation | In Progress (Foundation) |
-| **M01** | Mission generation engine (`generate_mission_brief`) | Pending |
+| **M00** | Requirement analysis, architecture, and project foundation | Accepted (`bbb72b9`) |
+| **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Implemented & Verified |
 | **M02** | FastAPI REST API, validation (`HTTP 400`), and in-memory history | Pending |
-| **M03** | Automated test suite (`pytest`, `httpx`, `pytest-cov`, `ruff`) | Pending |
+| **M03** | API integration test suite (`httpx`, `pytest-cov`, `ruff`) | Pending |
 | **M04** | Lightweight space-themed web UI (`frontend/`) | Pending |
 
 ## Planned Technology Stack
@@ -31,9 +31,12 @@ StarNest/
 ├── app/
 │   ├── __init__.py
 │   └── services/
-│       └── __init__.py
+│       ├── __init__.py
+│       ├── mission_catalog.py
+│       └── generator.py
 ├── frontend/
 ├── tests/
+│   └── test_mission_generator.py
 ├── docs/
 │   ├── REQUIREMENTS.md
 │   ├── REQUIREMENTS_TRACEABILITY_MATRIX.md
@@ -63,11 +66,16 @@ C:\Python314\python.exe -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Once `M01+` dependencies are installed in future milestones:
+Install M01 development/testing tools (`pytest`, `pytest-cov`, `ruff`) and run unit tests:
 
 ```powershell
-pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install --group m01
+.\.venv\Scripts\python.exe -m pytest --cov=app.services --cov-branch --cov-report=term-missing
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
 ```
+
+*(Full runtime dependencies such as FastAPI and Uvicorn will be installed in `M02` via `pip install -e ".[dev]"`.)*
 
 ## Planned API & Usage (Pending Implementation in M01–M02)
 

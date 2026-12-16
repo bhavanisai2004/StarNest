@@ -41,3 +41,50 @@
 
 ### 5. Next Milestone
 - **M01 — Mission Generation Engine:** Implement `app/services/generator.py` with the five canonical environments, strict difficulty `1`–`5` support, deterministic `"desert"` + `3` acceptance compliance, and automated `pytest` unit tests.
+
+---
+
+## Milestone M01 — Mission Generation Engine
+
+**Date:** 2026-12-16
+**Status:** `READY_FOR_REVIEW`
+
+### 1. Files Created and Modified
+- `pyproject.toml`: Added reproducible `[dependency-groups]` `m01` (`pytest==9.2.0`, `pytest-cov==7.1.0`, `ruff==0.17.7`) and updated `[project.optional-dependencies].dev` lower bounds to Python 3.14-compatible versions.
+- `tests/test_mission_generator.py`: Created 116-case TDD test suite covering `TG-01` through `TG-11`.
+- `app/services/mission_catalog.py`: Created immutable canonical catalog (`SUPPORTED_ENVIRONMENTS`, `ENVIRONMENT_CATALOG`, `DIFFICULTY_PROFILES`, `MISSION_TEMPLATES`).
+- `app/services/generator.py`: Implemented `generate_mission_brief(environment: str, difficulty: int, *, rng: random.Random | None = None) -> str` and defensive `ValueError` validation helpers.
+- `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/ARCHITECTURE.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`, `README.md`: Updated traceability, architecture state, usage logs, and instructions.
+
+### 2. Installed M01 Dependency Versions (`.venv`)
+- `pytest==9.2.0`
+- `pytest-cov==7.1.0`
+- `ruff==0.17.7`
+- Transitive: `coverage==7.18.0`, `pluggy==1.7.0`, `packaging==26.4`, `iniconfig==2.3.1`, `colorama==0.4.6`, `Pygments==2.21.0`
+- `pip check`: `No broken requirements found.`
+
+### 3. Design Decisions
+1. **Immutable Catalog (`MappingProxyType` + frozen `@dataclass` + `tuple`):** Prevents accidental runtime mutation while keeping terrain profiles easy to read and extend.
+2. **Optional Keyword-Only `rng: random.Random | None = None`:** Preserves the clean two-argument public call `generate_mission_brief(environment, difficulty)` while enabling deterministic, non-flaky seeded unit tests (`TG-07`, `TG-11`) without global mutable RNG state.
+3. **Strict Integer & Boolean Guard:** Explicit `isinstance(difficulty, bool) or not isinstance(difficulty, int)` check rejects Python `True`/`False`, floats (`2.5`, `3.0`), strings, `None`, and out-of-range values with `ValueError`.
+4. **Deterministic Constraint Preservation:** `_select_objective()` pins `"rescue the stranded rover"` for `("desert", 3)` while still varying hazards, challenges, precautions, tactical modifiers, and template phrasing.
+
+### 4. Known Limitations
+- **Finite Template Combinations:** Even with multiple templates and component pools, combinations are finite (`4 templates × 4 hazards × 3 challenges × 3 precautions × 2 tactical modifiers = 288` variations for `("desert", 3)`, and `1,152` variations for other combinations with 4 objectives) and will eventually repeat over many calls; no uniqueness registry is kept.
+- **HTTP/REST Layer Pending:** `POST /generate-brief`, `GET /last-briefs`, and `HTTP 400` endpoint handlers belong to `M02` and do not exist yet.
+
+### 5. Verification Commands & Actual Results
+
+| Check | Command | Actual Result |
+| :--- | :--- | :--- |
+| Baseline verification | `Get-Location; git branch --show-current; git log -1 --oneline; git status; ...` | `C:\StarNest`, `main`, `bbb72b9`, clean tree, `Python 3.14.6` in `.venv`. |
+| M01 dependency install & check | `c:\StarNest\.venv\Scripts\python.exe -m pip install pytest pytest-cov ruff; ... pip check` | Exit `0`; installed `pytest 9.2.0`, `pytest-cov 7.1.0`, `ruff 0.17.7`; `No broken requirements found.` |
+| RED-phase pytest | `c:\StarNest\.venv\Scripts\python.exe -m pytest -v` | Exit `1` (expected): `ModuleNotFoundError: No module named 'app.services.generator'` during collection (`1 error in 0.21s`). |
+| GREEN-phase pytest | `c:\StarNest\.venv\Scripts\python.exe -m pytest -v` | Exit `0`: `116 passed in 0.23s` (`0 failed`, `0 skipped`). |
+| Coverage run | `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app.services --cov-branch --cov-report=term-missing` | Exit `0`: `116 passed in 0.28s`; `100%` coverage (`50 Stmts, 0 Miss, 14 Branch, 0 BrPart`). |
+| Ruff lint & format | `c:\StarNest\.venv\Scripts\ruff.exe check .; c:\StarNest\.venv\Scripts\ruff.exe format --check .` | Exit `0`: `All checks passed!`, `11 files already formatted`. |
+| Manual demo verification | Executed `generate_mission_brief` across all 5 environments, 3 variations of `("desert", 3)`, invalid environment `"unknown"`, and invalid difficulties `6` and `True`. | All valid samples returned formatted briefs matching environment/difficulty; invalid inputs raised `ValueError`. |
+
+### 6. Candidate Review Status & Next Milestone
+- **Candidate Review Status:** Pending independent review.
+- **Next Milestone:** `M02 — Input Validation and Error Handling` (FastAPI `POST /generate-brief`, `GET /last-briefs`, `HTTP 400` validation overrides, and in-memory history).
