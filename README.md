@@ -2,18 +2,18 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M01 — Mission Generation Engine` (`app/services/mission_catalog.py`, `app/services/generator.py`, and `tests/test_mission_generator.py` implemented and verified).
+> **Current Milestone:** `M02 — Input Validation and Error Handling` (`app/schemas.py`, `app/main.py` FastAPI/HTTP 400 foundation, `tests/test_schemas.py`, and `tests/test_error_handling.py` implemented and verified).
 >
-> REST endpoints (`M02`), frontend UI (`M04`), and full API tests remain **pending**.
+> Production endpoints (`POST /generate-brief`, `GET /last-briefs` in `M03`) and frontend UI (`M04`) remain **pending**.
 
 ## Project Status
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
 | **M00** | Requirement analysis, architecture, and project foundation | Accepted (`bbb72b9`) |
-| **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Implemented & Verified |
-| **M02** | FastAPI REST API, validation (`HTTP 400`), and in-memory history | Pending |
-| **M03** | API integration test suite (`httpx`, `pytest-cov`, `ruff`) | Pending |
+| **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Accepted (`584c895`) |
+| **M02** | Strict Pydantic schemas, FastAPI foundation, `HTTP 400` handler | Implemented & Verified (`GET /health` live; REST endpoints pending `M03`) |
+| **M03** | REST API (`POST /generate-brief`, `GET /last-briefs`) & history | Pending |
 | **M04** | Lightweight space-themed web UI (`frontend/`) | Pending |
 
 ## Planned Technology Stack
@@ -30,13 +30,17 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 StarNest/
 ├── app/
 │   ├── __init__.py
+│   ├── main.py
+│   ├── schemas.py
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py
 │       └── generator.py
 ├── frontend/
 ├── tests/
-│   └── test_mission_generator.py
+│   ├── test_error_handling.py
+│   ├── test_mission_generator.py
+│   └── test_schemas.py
 ├── docs/
 │   ├── REQUIREMENTS.md
 │   ├── REQUIREMENTS_TRACEABILITY_MATRIX.md
@@ -66,16 +70,20 @@ C:\Python314\python.exe -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install M01 development/testing tools (`pytest`, `pytest-cov`, `ruff`) and run unit tests:
+Install project dependencies (`dev` dependency group) and run unit/validation tests:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --group m01
-.\.venv\Scripts\python.exe -m pytest --cov=app.services --cov-branch --cov-report=term-missing
+.\.venv\Scripts\python.exe -m pip install --group dev
+.\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
 ```
 
-*(Full runtime dependencies such as FastAPI and Uvicorn will be installed in `M02` via `pip install -e ".[dev]"`.)*
+Check FastAPI health endpoint locally (`GET /health`):
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
 
 ## Planned API & Usage (Pending Implementation in M01–M02)
 

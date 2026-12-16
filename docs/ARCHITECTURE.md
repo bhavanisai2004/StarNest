@@ -33,11 +33,11 @@ StarNest is a single-process Python web application built with **FastAPI** and s
 
 ## 3. Component Responsibilities
 
-- **`app/schemas.py` (Planned M02):** Defines Pydantic models for request input and response payloads, plus HTTP validation mapping distinguishing missing/empty fields (`FR-05`) from invalid values (`FR-03`).
+- **`app/schemas.py` (Implemented M02):** Defines `MissionBriefRequest`, `MissionBriefResponse`, `ValidationErrorDetail`, and `ErrorResponse`. Uses `ConfigDict(extra="forbid")` to reject unexpected extra fields as an explicit security/correctness decision, and `mode="before"` validators delegating directly to `validate_environment` and `validate_difficulty` so Pydantic cannot silently coerce `"3"`, `3.0`, or `bool` values.
 - **`app/services/mission_catalog.py` (Implemented M01):** Stores immutable (`MappingProxyType`, frozen dataclasses, tuples) profiles for the five canonical environments, difficulty tiers `1`–`5`, and dynamic mission templates (`MISSION_TEMPLATES`).
-- **`app/services/generator.py` (Implemented M01):** Pure Python mission brief generator (`generate_mission_brief(environment, difficulty, *, rng=None)`) enforcing defensive function-level `ValueError` validation (including rejecting booleans and floats) and deterministic acceptance behavior (`FR-01`) with zero HTTP or global mutable state coupling.
-- **`app/services/history.py` (Planned M02):** Single-process in-memory store backed by `collections.deque(maxlen=5)` exposing `add(record)` and `list_recent()` (`FR-04`).
-- **`app/main.py` (Planned M02):** Initializes the FastAPI app, registers the custom `HTTP 400` validation exception handler, wires `POST /generate-brief` and `GET /last-briefs`, and mounts `frontend/` static assets.
+- **`app/services/generator.py` (Implemented M01, Shared Validation M02):** Pure Python mission brief generator (`generate_mission_brief(environment, difficulty, *, rng=None)`) and shared validation helpers (`validate_environment`, `validate_difficulty`) ensuring identical validation behavior across service calls and FastAPI endpoints.
+- **`app/services/history.py` (Planned M03):** Single-process in-memory store backed by `collections.deque(maxlen=5)` exposing `add(record)` and `list_recent()` (`FR-04`).
+- **`app/main.py` (Initialized M02):** `create_app()` initializes FastAPI metadata, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, and exposes `GET /health` (`POST /generate-brief` and `GET /last-briefs` pending `M03`).
 - **`frontend/` (Planned M04):** Static HTML, CSS, and vanilla JavaScript client calling `POST /generate-brief` and `GET /last-briefs` via `fetch()`.
 
 ---
@@ -77,9 +77,19 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 5. `GET /last-briefs` returns a **JSON array** containing up to 5 mission descriptions, ordered **newest first**.
 
 ### 4.5 Error Handling Summary
-- **Validation / Empty Input Errors:** Handled deterministically -> `HTTP 400` with JSON `{"detail": "..."}` (or clear `error`/`message` structure).
-- **Malformed JSON Body:** Handled by `RequestValidationError` -> `HTTP 400`.
-- **Unexpected Internal Errors:** Global safety fallback ensuring structured JSON errors rather than raw tracebacks leaked to clients.
+- **Structured HTTP 400 Contract (`ErrorResponse`):**
+  ```json
+  {
+    "error": "INVALID_INPUT",
+    "message": "Please provide a supported environment and an integer difficulty between 1 and 5.",
+    "details": [
+      {"field": "environment", "message": "..."},
+      {"field": "difficulty", "message": "..."}
+    ]
+  }
+  ```
+- **Why Strict `mode="before"` Validation Is Necessary:** By default, Pydantic coerces `"3"` or `3.0` to `3` and treats `bool` as `int`. Running `validate_difficulty` in `mode="before"` preserves strict JSON integer semantics (`1`–`5`) and guarantees parity with `generate_mission_brief`.
+- **Why FastAPI's Default `HTTP 422` Was Overridden:** `FR-03` and `FR-05` explicitly mandate `HTTP 400` on invalid/empty inputs. Intercepting `RequestValidationError` ensures every validation failure (missing fields, empty strings, bad types, extra fields, malformed JSON) returns `HTTP 400` without swallowing unexpected `HTTP 500` server errors or leaking stack traces.
 
 ---
 
@@ -89,16 +99,18 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 StarNest/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                    # (Planned M02) FastAPI app, routes, HTTP 400 handler
-│   ├── schemas.py                 # (Planned M02) Pydantic models & HTTP validation helpers
+│   ├── main.py                    # (Initialized M02) FastAPI app, HTTP 400 handler, GET /health (routes M03)
+│   ├── schemas.py                 # (Implemented M02) Pydantic models & strict shared validators
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py     # (Implemented M01) Immutable environments, difficulties, templates
-│       ├── generator.py           # (Implemented M01) Mission brief generation engine
-│       └── history.py             # (Planned M02) In-memory deque(maxlen=5) history store
+│       ├── generator.py           # (Implemented M01) Mission brief generation engine & validators
+│       └── history.py             # (Planned M03) In-memory deque(maxlen=5) history store
 ├── frontend/                      # (Planned M04) Lightweight HTML/CSS/JS UI
 ├── tests/
-│   └── test_mission_generator.py  # (Implemented M01) 116 pytest unit tests
+│   ├── test_mission_generator.py  # (Implemented M01) 116 pytest unit tests
+│   ├── test_schemas.py            # (Implemented M02) 69 Pydantic schema unit tests
+│   └── test_error_handling.py     # (Implemented M02) 29 FastAPI HTTP 400 & health tests
 ├── docs/
 │   ├── REQUIREMENTS.md
 │   ├── REQUIREMENTS_TRACEABILITY_MATRIX.md

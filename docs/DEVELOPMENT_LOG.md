@@ -88,3 +88,53 @@
 ### 6. Candidate Review Status & Next Milestone
 - **Candidate Review Status:** Pending independent review.
 - **Next Milestone:** `M02 — Input Validation and Error Handling` (FastAPI `POST /generate-brief`, `GET /last-briefs`, `HTTP 400` validation overrides, and in-memory history).
+
+---
+
+## Milestone M02 — Input Validation and Error Handling
+
+**Date:** 2026-12-16
+**Status:** `READY_FOR_REVIEW`
+
+### 1. Files Created and Modified
+- `pyproject.toml`: Updated `[project.dependencies]`, `[project.optional-dependencies].dev`, and added reproducible `[dependency-groups] dev` with verified Python 3.14-compatible versions.
+- `tests/test_schemas.py`: Created 69 Pydantic unit tests covering all 25 valid combinations, whitespace/case normalization, strict rejection of booleans/floats/strings/nulls/arrays/objects, missing fields, and forbidden extra fields.
+- `tests/test_error_handling.py`: Created 29 HTTP integration tests using an isolated `create_app()` test-only route (`/_test/validate-brief`) plus production `app` checks (`GET /health` = `200`, no exposed business/test routes).
+- `app/services/generator.py`: Exposed `validate_environment` and `validate_difficulty` as shared single-source validators used by both `generate_mission_brief` and `MissionBriefRequest`.
+- `app/schemas.py`: Implemented `MissionBriefRequest`, `MissionBriefResponse`, `ValidationErrorDetail`, and `ErrorResponse`.
+- `app/main.py`: Implemented `create_app()`, `app`, `GET /health`, and custom `RequestValidationError` -> `HTTP 400` handler.
+- `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`, `README.md`: Updated documentation to reflect M02 contracts and partial traceability status.
+
+### 2. Installed API Dependency Versions (`.venv`)
+- `fastapi==0.168.1`
+- `pydantic==2.14.4` (`pydantic_core==2.50.5` cp314 win_amd64)
+- `uvicorn==0.58.0`
+- `httpx==0.29.0`
+- `pip check`: `No broken requirements found.`
+
+### 3. Design Decisions
+1. **Shared Validators (`validate_environment`, `validate_difficulty`):** Reused directly in `MissionBriefRequest` (`mode="before"`) so API and function validation never drift apart.
+2. **Preventing Pydantic Coercion (`mode="before"`):** Blocks Pydantic's default coercion of `"3"`, `3.0`, and `bool` into `int` before field parsing runs.
+3. **Forbidding Extra Fields (`ConfigDict(extra="forbid")`):** Explicitly rejects unexpected JSON keys (`HTTP 400`) to avoid silently ignoring client typos.
+4. **Targeted `RequestValidationError` Override:** Converts only FastAPI request validation and JSON decode errors into structured `HTTP 400` `ErrorResponse` JSON without masking `HTTP 500` server errors or leaking stack traces.
+5. **Isolated Test-Only Route via `create_app()`:** Keeps temporary validation test routes completely out of the production `app.main.app` instance.
+
+### 4. Known Limitations
+- `POST /generate-brief`, `GET /last-briefs`, in-memory mission history (`FR-04`), and frontend UI (`FR-07`) remain pending `M03` and `M04`.
+- `FR-03` and `FR-05` remain `Partial` until wired to the actual `POST /generate-brief` endpoint in `M03`.
+- Minor `StarletteDeprecationWarning` observed from `fastapi.testclient` (`Using httpx with starlette.testclient is deprecated; install httpx2 instead`).
+
+### 5. Verification Commands & Actual Results
+
+| Check | Command | Actual Result |
+| :--- | :--- | :--- |
+| M02 baseline check | `Get-Location; git branch --show-current; git log -1 --oneline; git status; pytest -q` | `C:\StarNest`, `main`, `584c895`, clean tree, `116 passed in 0.13s`. |
+| API dependency install | `pip install fastapi pydantic uvicorn httpx; pip check` | Exit `0`; installed `fastapi 0.168.1`, `pydantic 2.14.4`, `uvicorn 0.58.0`, `httpx 0.29.0`; `No broken requirements found.` |
+| RED-phase pytest | `c:\StarNest\.venv\Scripts\python.exe -m pytest -v` | Exit `2` (expected): `2 errors in 0.25s` (`ModuleNotFoundError` for `app.main` and `app.schemas`). |
+| GREEN-phase + coverage | `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing` | Exit `0`: `214 passed, 1 warning in 1.22s`; `99%` coverage across `app` (`122 Stmts, 1 Miss, 36 Branch, 1 BrPart`; `schemas.py` `100%`, `main.py` `97%`). |
+| Ruff lint & format | `ruff check .; ruff format --check .` | Exit `0`: `All checks passed!`, `15 files already formatted`. |
+| `pip check` & `git diff --check` | `pip check; git diff --check` | Exit `0`: `No broken requirements found.`, clean diff. |
+
+### 6. Candidate Review Status & Next Milestone
+- **Candidate Review Status:** Pending independent review.
+- **Next Milestone:** `M03 — REST API Development` (implement `app/services/history.py`, `POST /generate-brief`, `GET /last-briefs`, and full API integration tests).
