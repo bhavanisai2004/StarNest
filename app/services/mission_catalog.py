@@ -215,15 +215,15 @@ MISSION_TEMPLATES: tuple[str, ...] = (
     ),
     (
         "Mission brief [{environment} | level {difficulty} challenges]: command directs the "
-        "landing team to {objective} during a {difficulty_label} window ({operational_pressure}). "
-        "Field units should anticipate {hazard} and focus on {env_challenge}, {tactical_modifier}. "
-        "Safety directive: {precaution}."
+        "landing team to {objective} under {difficulty_label} conditions "
+        "({operational_pressure}). Field units should anticipate {hazard} and focus on "
+        "{env_challenge}, {tactical_modifier}. Safety directive: {precaution}."
     ),
     (
-        "StarNest planetary tasking for {environment}: execute a {difficulty_label} sortie to "
-        "{objective}, prepared for level {difficulty} challenges involving {operational_pressure}. "
-        "Primary field obstacles include {hazard} while {env_challenge}, {tactical_modifier}. "
-        "Required safeguard: {precaution}."
+        "StarNest planetary tasking for {environment}: execute a sortie under {difficulty_label} "
+        "parameters to {objective}, prepared for level {difficulty} challenges involving "
+        "{operational_pressure}. Primary field obstacles include {hazard} while {env_challenge}, "
+        "{tactical_modifier}. Required safeguard: {precaution}."
     ),
     (
         "Deployment order — {environment} zone: the expedition team will {objective} under "
