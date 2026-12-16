@@ -138,3 +138,43 @@
 ### 6. Candidate Review Status & Next Milestone
 - **Candidate Review Status:** Pending independent review.
 - **Next Milestone:** `M03 — REST API Development` (implement `app/services/history.py`, `POST /generate-brief`, `GET /last-briefs`, and full API integration tests).
+
+---
+
+## Milestone M03 — REST API Development and Integration
+
+**Date:** 2026-12-16
+**Status:** `READY_FOR_REVIEW`
+
+### 1. Files Created and Modified
+- `tests/test_api.py`: Created 54 end-to-end REST API acceptance, edge-case, diversity, error-safety, and OpenAPI verification tests (`API-01`–`API-11`).
+- `tests/test_error_handling.py`: Updated 1 route-existence assertion (`POST /generate-brief` with `{}` now returns `400` instead of `404` since the endpoint is now implemented; `GET /last-briefs` and `/_test/validate-brief` remain `404`).
+- `app/services/generator.py`: Removed reflection of arbitrary invalid environment strings in `validate_environment` (`API-09` safety fix).
+- `app/schemas.py`: Added OpenAPI field descriptions and JSON schema examples across request, response, and error models.
+- `app/main.py`: Implemented `POST /generate-brief` integrating `MissionBriefRequest`, `generate_mission_brief`, and `MissionBriefResponse`, and added `_configure_openapi` to strip FastAPI's auto-injected `422` entry so Swagger accurately reflects `HTTP 400`.
+- `README.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`: Updated API instructions, examples, traceability, and logs.
+
+### 2. Dependency Warning Investigation (`StarletteDeprecationWarning`)
+- **Exact Warning:** `StarletteDeprecationWarning: Using 'httpx' with 'starlette.testclient' is deprecated; install 'httpx2' instead.`
+- **Root Cause:** `starlette==1.10.0` (`starlette/testclient.py` lines 28–44, pulled by `fastapi==0.168.1`) prefers `httpx2` for `TestClient` and warns when falling back to `httpx==0.29.0`.
+- **Runtime Impact:** None (`starlette.testclient` is only used during pytest runs, never by the Uvicorn runtime app).
+- **Decision:** Retained `httpx==0.29.0` to stay aligned with the assessment's proposed `HTTPX` stack without adding unrequested dependencies (`httpx2`). Documented as a known, non-blocking test-client warning.
+
+### 3. Design Decisions & Trade-offs
+1. **Direct Route in `app/main.py`:** Implemented `POST /generate-brief` directly in `create_app()` rather than introducing an unnecessary router module for a single business endpoint.
+2. **OpenAPI `422` Removal (`_configure_openapi`):** FastAPI automatically emits `422` for Pydantic body models; stripping `"422"` cleanly ensures `/docs` and `/openapi.json` match runtime `HTTP 400` behavior.
+3. **Zero User-Input Reflection (`API-09`):** Avoiding echoing raw invalid `environment` strings prevents oversized inputs from inflating error responses.
+
+### 4. Verification Commands & Actual Results
+
+| Check | Command | Actual Result |
+| :--- | :--- | :--- |
+| M03 baseline | `Get-Location; git branch --show-current; git log -1 --oneline; pip check; pytest -q` | `C:\StarNest`, `main`, `a51842c`, clean tree, `214 passed, 1 warning in 1.02s`. |
+| RED-phase pytest | `c:\StarNest\.venv\Scripts\python.exe -m pytest -q` | Exit `1` (expected): `55 failed, 214 passed` (`404 Not Found` / missing `generate_mission_brief` in `app.main`). |
+| GREEN-phase + coverage | `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q` | Exit `0`: `269 passed, 1 warning in 1.90s`; `96%` coverage across `app` (`154 Stmts, 3 Miss, 46 Branch, 4 BrPart`). |
+| Ruff lint & format | `ruff check .; ruff format --check .` | Exit `0`: `All checks passed!`, `16 files already formatted`. |
+| Live Uvicorn smoke run | `uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000` + `httpx` requests | All 7 checks passed (`GET /health` `200`, `/docs` `200`, `/openapi.json` `200` `['200', '400']`, `desert/3` `200`, `ice field/2` `200`, `unknown/6` `400`, `""/""` `400`), then server terminated cleanly. |
+
+### 5. Candidate Review Status & Next Milestone
+- **Candidate Review Status:** Pending independent review.
+- **Next Milestone:** `M04 — Mission History Management` (`app/services/history.py` using `collections.deque(maxlen=5)` and `GET /last-briefs`).

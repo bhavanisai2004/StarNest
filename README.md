@@ -2,9 +2,9 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M02 — Input Validation and Error Handling` (`app/schemas.py`, `app/main.py` FastAPI/HTTP 400 foundation, `tests/test_schemas.py`, and `tests/test_error_handling.py` implemented and verified).
+> **Current Milestone:** `M03 — REST API Development and Integration` (`POST /generate-brief` implemented, Swagger/OpenAPI updated to reflect `HTTP 400`, and `269` automated tests + live Uvicorn verification passing).
 >
-> Production endpoints (`POST /generate-brief`, `GET /last-briefs` in `M03`) and frontend UI (`M04`) remain **pending**.
+> Mission history (`GET /last-briefs` in `M04`) and frontend UI (`M05`) remain **pending**.
 
 ## Project Status
 
@@ -12,9 +12,10 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 | :--- | :--- | :--- |
 | **M00** | Requirement analysis, architecture, and project foundation | Accepted (`bbb72b9`) |
 | **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Accepted (`584c895`) |
-| **M02** | Strict Pydantic schemas, FastAPI foundation, `HTTP 400` handler | Implemented & Verified (`GET /health` live; REST endpoints pending `M03`) |
-| **M03** | REST API (`POST /generate-brief`, `GET /last-briefs`) & history | Pending |
-| **M04** | Lightweight space-themed web UI (`frontend/`) | Pending |
+| **M02** | Strict Pydantic schemas, FastAPI foundation, `HTTP 400` handler | Accepted (`a51842c`) |
+| **M03** | REST API (`POST /generate-brief`) & OpenAPI documentation | Implemented & Verified |
+| **M04** | In-memory mission history (`GET /last-briefs`) | Pending |
+| **M05** | Lightweight space-themed web UI (`frontend/`) | Pending |
 
 ## Planned Technology Stack
 
@@ -38,6 +39,7 @@ StarNest/
 │       └── generator.py
 ├── frontend/
 ├── tests/
+│   ├── test_api.py
 │   ├── test_error_handling.py
 │   ├── test_mission_generator.py
 │   └── test_schemas.py
@@ -79,17 +81,70 @@ Install project dependencies (`dev` dependency group) and run unit/validation te
 .\.venv\Scripts\ruff.exe format --check .
 ```
 
-Check FastAPI health endpoint locally (`GET /health`):
+Start the StarNest API server locally (Windows PowerShell):
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-## Planned API & Usage (Pending Implementation in M01–M02)
+- **Swagger UI:** `http://127.0.0.1:8000/docs`
+- **OpenAPI Schema:** `http://127.0.0.1:8000/openapi.json`
+- **Health Check:** `GET http://127.0.0.1:8000/health`
+
+## API Reference & Examples
+
+*Note: StarNest uses a deterministic dynamic rule-based natural language generation engine (offline core, not an implemented LLM service).*
 
 - **Supported Environments:** `desert`, `ice field`, `volcanic terrain`, `rocky terrain`, `alien forest`
-- **Difficulty Range:** Strict integer `1`–`5` (booleans, fractional numbers, unsupported environments, and empty values return `HTTP 400`)
-- `POST /generate-brief` — Returns JSON object `{ "environment", "difficulty", "mission_brief" }`.
-- `GET /last-briefs` — Returns a JSON array of up to 5 recent mission descriptions, newest first.
+- **Difficulty Range:** Strict integer `1`–`5` (booleans, fractional numbers, strings, unsupported environments, and empty values return `HTTP 400`)
 
-*(Detailed API examples, execution commands, and test commands will be finalized once endpoints and tests are implemented in M01–M03.)*
+### `POST /generate-brief` (Implemented)
+
+**Valid Request (`ice field`, difficulty `2`):**
+
+```json
+{
+  "environment": "ice field",
+  "difficulty": 2
+}
+```
+
+**Success Response (`HTTP 200`):**
+
+```json
+{
+  "environment": "ice field",
+  "difficulty": 2,
+  "mission_brief": "StarNest planetary tasking for ice field: execute a guarded expedition sortie to restore an iced-over orbital uplink dish, prepared for level 2 challenges involving moderate sensor interference and localized terrain shifts..."
+}
+```
+
+**PowerShell Example (`Invoke-RestMethod`):**
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/generate-brief" -Method Post -ContentType "application/json" -Body '{"environment": "desert", "difficulty": 3}'
+```
+
+**Invalid / Empty Request (`HTTP 400`):**
+
+```json
+{
+  "environment": "",
+  "difficulty": ""
+}
+```
+
+```json
+{
+  "error": "INVALID_INPUT",
+  "message": "Both environment and difficulty are required. Please provide a supported environment and an integer difficulty between 1 and 5.",
+  "details": [
+    {"field": "environment", "message": "Environment is required and cannot be empty."},
+    {"field": "difficulty", "message": "Difficulty is required and must be an integer between 1 and 5."}
+  ]
+}
+```
+
+### `GET /last-briefs` (Pending M04)
+
+- Returns a JSON array of up to 5 recent mission descriptions, newest first.
