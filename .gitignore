@@ -1,0 +1,55 @@
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python bytecode and cache directories
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Pytest and Ruff caches
+.pytest_cache/
+.ruff_cache/
+
+# Coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+.hypothesis/
+
+# Local environment files containing secrets
+.env
+.env.*
+!.env.example
+
+# IDE-specific temporary files and OS artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Temporary logs
+*.log
+logs/
+
+# Large demo video files
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+
+# Generated build artifacts
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
