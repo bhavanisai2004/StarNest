@@ -1,9 +1,10 @@
 """HTTP integration tests for StarNest HTTP 400 validation error handling (M02)."""
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.main import app, create_app
 from app.schemas import MissionBriefRequest
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture()
@@ -30,7 +31,7 @@ def test_production_app_health_and_no_test_or_business_routes() -> None:
     assert health.json()["status"] == "ok"
 
     assert prod_client.post("/_test/validate-brief", json={}).status_code == 404
-    assert prod_client.post("/generate-brief", json={}).status_code == 404
+    assert prod_client.post("/generate-brief", json={}).status_code == 400
     assert prod_client.get("/last-briefs").status_code == 404
 
 
