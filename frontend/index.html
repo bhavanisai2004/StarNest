@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STARNEST — Planetary Mission Control</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="cosmos-backdrop" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="orbit-mark" aria-hidden="true">
+          <span class="orbit-core"></span>
+        </div>
+        <div>
+          <span class="brand-name">STARNEST</span>
+          <p class="brand-subtitle">Planetary Mission Control</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div
+          id="connection-badge"
+          class="status-pill status-checking"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-text">Checking backend...</span>
+        </div>
+        <a class="docs-link" href="/docs">API Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="hero-section">
+      <p class="eyebrow">EXPEDITION DISPATCH CONSOLE</p>
+      <h1>Plan your next expedition.</h1>
+      <p class="hero-lead">
+        Select a planetary terrain and hazard rating (1&ndash;5) to generate a structured mission
+        brief using StarNest&rsquo;s rule-based mission generation engine.
+      </p>
+    </section>
+
+    <div class="dashboard-grid">
+      <section class="left-column" aria-label="Mission configuration and brief output">
+        <article class="card config-card">
+          <div class="card-header">
+            <h2>Mission Configuration</h2>
+            <p class="card-subtitle">Choose target terrain and difficulty tier.</p>
+          </div>
+
+          <form id="mission-form" novalidate>
+            <fieldset class="control-group">
+              <legend>Planetary Environment</legend>
+              <div class="env-grid">
+                <label class="choice-label">
+                  <input type="radio" name="environment" value="desert" class="sr-only">
+                  <span class="choice-card">
+                    <span class="choice-title">Desert</span>
+                    <span class="choice-meta">Silica dunes &amp; solar heat</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="environment" value="ice field" class="sr-only">
+                  <span class="choice-card">
+                    <span class="choice-title">Ice Field</span>
+                    <span class="choice-meta">Glacial shelf &amp; cryo-gales</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="environment" value="volcanic terrain" class="sr-only">
+                  <span class="choice-card">
+                    <span class="choice-title">Volcanic Terrain</span>
+                    <span class="choice-meta">Basalt vents &amp; sulfur plumes</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="environment" value="rocky terrain" class="sr-only">
+                  <span class="choice-card">
+                    <span class="choice-title">Rocky Terrain</span>
+                    <span class="choice-meta">Escarpments &amp; canyon scree</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="environment" value="alien forest" class="sr-only">
+                  <span class="choice-card">
+                    <span class="choice-title">Alien Forest</span>
+                    <span class="choice-meta">Dense canopy &amp; spore mist</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="control-group">
+              <legend>Difficulty Level (1&ndash;5)</legend>
+              <div class="difficulty-grid">
+                <label class="choice-label">
+                  <input type="radio" name="difficulty" value="1" class="sr-only">
+                  <span class="difficulty-card">
+                    <span class="diff-num">1</span>
+                    <span class="diff-name">Routine Recon</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="difficulty" value="2" class="sr-only">
+                  <span class="difficulty-card">
+                    <span class="diff-num">2</span>
+                    <span class="diff-name">Guarded</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="difficulty" value="3" class="sr-only">
+                  <span class="difficulty-card">
+                    <span class="diff-num">3</span>
+                    <span class="diff-name">High-Risk</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="difficulty" value="4" class="sr-only">
+                  <span class="difficulty-card">
+                    <span class="diff-num">4</span>
+                    <span class="diff-name">Critical</span>
+                  </span>
+                </label>
+
+                <label class="choice-label">
+                  <input type="radio" name="difficulty" value="5" class="sr-only">
+                  <span class="difficulty-card">
+                    <span class="diff-num">5</span>
+                    <span class="diff-name">Extreme</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div
+              id="form-error"
+              class="alert alert-error"
+              role="alert"
+              aria-live="assertive"
+              hidden
+            ></div>
+
+            <button id="generate-btn" type="submit" class="btn-primary">
+              Generate Mission Brief
+            </button>
+          </form>
+        </article>
+
+        <article class="card result-card" aria-labelledby="result-heading">
+          <div class="result-header">
+            <div>
+              <h2 id="result-heading">Generated Mission Brief</h2>
+              <p class="card-subtitle">Active expedition dispatch order.</p>
+            </div>
+            <button
+              id="copy-btn"
+              type="button"
+              class="btn-secondary"
+              disabled
+            >
+              Copy Brief
+            </button>
+          </div>
+
+          <div id="result-empty" class="empty-state">
+            Select a planetary environment and difficulty level above to generate a mission brief.
+          </div>
+
+          <div id="result-content" class="result-content" aria-live="polite" hidden>
+            <div class="result-meta">
+              <span class="meta-badge" id="result-environment"></span>
+              <span class="meta-badge meta-badge-violet" id="result-difficulty"></span>
+            </div>
+            <p id="result-brief" class="mission-text"></p>
+          </div>
+
+          <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+        </article>
+      </section>
+
+      <aside class="card history-card" aria-labelledby="history-heading">
+        <div class="history-header">
+          <div>
+            <h2 id="history-heading">Recent Mission History</h2>
+            <p class="card-subtitle">Latest 5 briefs, newest first.</p>
+          </div>
+          <div class="history-controls">
+            <span id="history-count" class="count-pill" aria-live="polite">0 / 5</span>
+            <button id="refresh-history-btn" type="button" class="btn-ghost">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <p class="history-note">
+          Stored in process-local in-memory history; clears when the backend restarts.
+        </p>
+
+        <div
+          id="history-error"
+          class="alert alert-error"
+          role="alert"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <div id="history-empty" class="empty-state">
+          No mission briefs recorded in this backend session yet.
+        </div>
+
+        <ol id="history-list" class="history-list" aria-live="polite" hidden></ol>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>StarNest &mdash; Planetary Mission Brief Generator</span>
+      <span>Rule-based dynamic NLG &middot; Process-local session history</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

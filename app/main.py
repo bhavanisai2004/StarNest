@@ -1,11 +1,13 @@
 """FastAPI application initialization, HTTP 400 handling, and REST endpoints."""
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.schemas import (
     ErrorResponse,
@@ -206,6 +208,19 @@ def create_app() -> FastAPI:
         server restart.
         """
         return history.get_recent()
+
+    frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+    @application.get("/", include_in_schema=False)
+    def serve_frontend() -> FileResponse:
+        """Serve the StarNest mission control web interface."""
+        return FileResponse(frontend_dir / "index.html")
+
+    application.mount(
+        "/static",
+        StaticFiles(directory=frontend_dir),
+        name="static",
+    )
 
     _configure_openapi(application)
     return application
