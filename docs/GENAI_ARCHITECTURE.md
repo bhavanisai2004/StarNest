@@ -1,6 +1,6 @@
-# StarNest — Hybrid GenAI Architecture (M06.1)
+# StarNest — Hybrid GenAI Architecture (M06.2)
 
-**Status:** Implemented & Mock/Fallback Verified (`LIVE_GEMINI_VERIFICATION_PENDING`)
+**Status:** Hardened (`asyncio.timeout`, `MAX_TOKENS` & `thought`-part filtering) — Candidate & Live Server Evidence Recorded for `gemini-3.1-flash-lite` (`2f95615` server session; restart pending for `f3d03b2`)
 
 ---
 
@@ -21,7 +21,7 @@ StarNest is categorized under AI/ML & GenAI while enforcing strict deterministic
 ### GenAI Mode (`POST /generate-brief?mode=genai`)
 `User Input` -> `MissionBriefRequest` -> `generate_mission_brief` (baseline) -> `load_genai_config()` -> `enhance_mission_brief` (single bounded `httpx` REST call) -> `validate_enhanced_brief` guardrails -> accept enhanced (`genai`) OR fall back to baseline (`fallback` + `X-StarNest-Fallback-Reason`) -> `history.add(final_brief)` -> `HTTP 200`.
 
-*Execution Model Choice:* All FastAPI route handlers (`generate_brief`) remain synchronous `def` endpoints executed by Starlette's AnyIO worker threadpool, using synchronous `httpx.Client.stream(...)` so the asyncio event loop is not blocked while keeping testability and implementation simple.
+*Execution Model Choice (M06.2 Hardened):* `POST /generate-brief` (`generate_brief`), `generate_mission_with_mode`, and `enhance_mission_brief` execute asynchronously (`async def`) using `httpx.AsyncClient` inside Python's `asyncio.timeout(min(timeout_seconds, 8.5))`. This prevents blocking the FastAPI event loop and enforces a genuine total wall-clock deadline across connection, TLS, headers, and streamed response body without spawning unbounded threads.
 
 ---
 
@@ -33,10 +33,16 @@ StarNest is categorized under AI/ML & GenAI while enforcing strict deterministic
   ```powershell
   $env:STARNEST_GENAI_ENABLED = "true"
   $env:GEMINI_API_KEY = "<your-gemini-developer-api-key>"
-  $env:GEMINI_MODEL = "<verified-model-id>"   # e.g., gemini-2.5-flash once verified with your key
+  $env:GEMINI_MODEL = "gemini-3.1-flash-lite"
   $env:STARNEST_GENAI_TIMEOUT_SECONDS = "5"
   ```
-- **Model Verification Status:** **Pending (`LIVE_GEMINI_VERIFICATION_PENDING`)**. No live `GEMINI_API_KEY` was available in the workspace environment during M06.1, so live model listing (`models.list`) and live `generateContent` latency/status remain to be verified once the candidate supplies a key.
+- **Model Verification Status:** Candidate verified model discovery and selected **`gemini-3.1-flash-lite`**.
+  - **Candidate-Provided Live Frontend Evidence:** Candidate demonstrated GenAI Desert Level 3 (`Gemini enhanced`) containing `"rescue the stranded rover"`, `"level 3 challenges"`, and history `1/5`.
+  - **Direct Live API Probe (Against Candidate's Pre-Hardening `2f95615` Port `8000` Server):**
+    - `POST /generate-brief?mode=genai` (`ice field`, `2`): `HTTP 200`, `X-StarNest-Generation-Mode: genai`, latency `1844.2 ms`.
+    - `POST /generate-brief?mode=genai` (`desert`, `3`): `HTTP 200`, `X-StarNest-Generation-Mode: fallback` (`provider_timeout`), latency `5085.9 ms`.
+    - `POST /generate-brief?mode=genai` (`alien forest`, `4`): `HTTP 200`, `X-StarNest-Generation-Mode: fallback` (`guardrail_rejected`), latency `3118.4 ms`.
+  - *Note:* Candidate should restart their port `8000` server session so live requests exercise the M06.2 `asyncio.timeout` + `MAX_OUTPUT_TOKENS = 360` updates (`f3d03b2`).
 
 ---
 
@@ -61,6 +67,6 @@ Keyword and structural checks **do not guarantee full semantic correctness or el
 
 ## 5. Reliability, Bounded Execution, Cost & Offline Behavior
 
-- **Genuine Wall-Clock Deadline:** Uses `time.monotonic() + min(timeout_seconds, 9.0)` checked across `client.stream(...)` chunk reads (with `65,536`-byte cap and single attempt / zero retries), guaranteeing the backend finishes strictly within the frontend's 10-second `AbortController` timeout.
-- **Cost & Quota:** Default mode (`standard`) incurs **\$0** external cost and works **100% offline**. GenAI calls occur only when `STARNEST_GENAI_ENABLED=true` and `?mode=genai` is explicitly selected, with `maxOutputTokens: 240` capping token usage per request.
+- **Genuine Wall-Clock Deadline (M06.2):** Uses `asyncio.timeout(min(timeout_seconds, 8.5))` wrapping `httpx.AsyncClient.stream(...)` (with `65,536`-byte cap and single attempt / zero retries). Cancelled cleanly on timeout during connect, header wait, or trickle streaming, staying strictly below the frontend's 10-second `AbortController` timeout.
+- **Cost & Quota:** Default mode (`standard`) incurs **\$0** external cost and works **100% offline**. GenAI calls occur only when `STARNEST_GENAI_ENABLED=true` and `?mode=genai` is explicitly selected, with `maxOutputTokens: 360` (and `finishReason == "MAX_TOKENS"` treated as `provider_truncated` fallback + `thought: True` parts filtered out).
 - **API & History Compatibility:** `MissionBriefResponse` JSON body (`{environment, difficulty, mission_brief}`) is unchanged. Generation mode is communicated via `X-StarNest-Generation-Mode` (`standard`, `genai`, `fallback`) and optional `X-StarNest-Fallback-Reason`. `GET /last-briefs` stores only the single final mission description returned.

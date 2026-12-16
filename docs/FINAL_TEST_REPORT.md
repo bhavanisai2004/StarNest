@@ -1,30 +1,33 @@
-# StarNest — Final Test & Verification Report (M06)
+# StarNest — Final Test & Verification Report (M06.2)
 
 **Date:** 2026-12-17
-**Overall Verification Status:** `CONDITIONAL_READINESS` *(All automated Python tests, backend coverage, Ruff lint/format, clean-install reproducibility, live Uvicorn endpoints, and headless browser layout renders passed; interactive browser click-through checks remain `NOT_VERIFIED` pending manual confirmation because host `chrome_devtools` MCP was unavailable.)*
+**Overall Verification Status:** `CONDITIONAL_READINESS` *(All `365` automated Python tests, `99%` backend coverage, Ruff lint/format, `pip check`, `pip-audit 2.10.1` clean scan, full Git history secret scan, clean-install reproducibility, hardened port-8001 checks, and candidate-demonstrated live `gemini-3.1-flash-lite` evidence passed; restarting port 8000 for post-hardening live Gemini verification + remaining manual browser checks are pending candidate confirmation.)*
 
 ---
 
 ## 1. Automated Test Suite Summary
 
 - **Command:** `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q`
-- **Result:** **`297 passed, 0 failed, 0 skipped, 1 warning in 2.38s`**
+- **Result:** **`365 passed, 0 failed, 0 skipped, 1 warning in 3.36s`**
 - **Warning:** `StarletteDeprecationWarning: Using 'httpx' with 'starlette.testclient' is deprecated; install 'httpx2' instead.` (Non-blocking test-client-only warning in `starlette==1.10.0`; zero runtime impact.)
 
-### Backend Statement & Branch Coverage (`98%` Total)
+### Backend Statement & Branch Coverage (`99%` Total)
 
 *(Python coverage measures backend Python modules only; it does not measure frontend JavaScript execution.)*
 
 | Module | Stmts | Miss | Branch | BrPart | Cover |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `app\__init__.py` | 0 | 0 | 0 | 0 | **100%** |
-| `app\main.py` | 89 | 2 | 32 | 3 | **96%** |
+| `app\config.py` | 59 | 0 | 24 | 0 | **100%** |
+| `app\main.py` | 97 | 2 | 38 | 3 | **96%** |
 | `app\schemas.py` | 29 | 0 | 0 | 0 | **100%** |
 | `app\services\__init__.py` | 0 | 0 | 0 | 0 | **100%** |
 | `app\services\generator.py` | 37 | 0 | 14 | 0 | **100%** |
 | `app\services\history.py` | 13 | 0 | 0 | 0 | **100%** |
+| `app\services\llm_enhancer.py` | 133 | 1 | 62 | 0 | **99%** |
 | `app\services\mission_catalog.py` | 13 | 0 | 0 | 0 | **100%** |
-| **TOTAL (Backend Python)** | **181** | **2** | **46** | **3** | **98%** |
+| `app\services\mission_orchestrator.py` | 24 | 0 | 4 | 0 | **100%** |
+| **TOTAL (Backend Python)** | **405** | **3** | **142** | **3** | **99%** |
 
 ---
 
@@ -58,10 +61,10 @@ Interactive `chrome_devtools` MCP automation could not connect (`DevToolsActiveP
 | :---: | :--- | :--- | :--- |
 | 1 | Initial page load | `AUTOMATED_PASS` | `GET /` `200`, `initial_dashboard_1280x800.png` |
 | 2 | Backend health indicator | `AUTOMATED_PASS` | Headless Chrome `--dump-dom` + screenshots show `Backend Online` after live `GET /health` |
-| 3 | Environment selection (UI click) | `NOT_VERIFIED` | Candidate screenshot from M05 showed Desert selected; M06 interactive click unverified |
-| 4 | Difficulty selection (UI click) | `NOT_VERIFIED` | Requires manual browser click check |
-| 5 | Desert Level 3 UI generation | `NOT_VERIFIED` | API verified (`AC-01`); UI form submit click unverified interactively |
-| 6 | Ice Field Level 2 UI generation | `NOT_VERIFIED` | API verified (`AC-02`); UI form submit click unverified interactively |
+| 3 | Environment selection (UI click) | `CANDIDATE_CONFIRMED_PASS` | Candidate screenshots confirmed Desert & Ice Field selection |
+| 4 | Difficulty selection (UI click) | `CANDIDATE_CONFIRMED_PASS` | Candidate screenshots confirmed Difficulty `2` and `3` selection |
+| 5 | Desert Level 3 UI generation | `CANDIDATE_CONFIRMED_PASS` | Candidate demonstrated both Standard & GenAI (`gemini-3.1-flash-lite`) Desert Level 3 with required phrases |
+| 6 | Ice Field Level 2 UI generation | `CANDIDATE_CONFIRMED_PASS` | Candidate demonstrated Standard Ice Field Level 2; live API verified GenAI `ice field` (`1844.2 ms`) |
 | 7 | Multiple generated variations (UI) | `NOT_VERIFIED` | API diversity verified (`API-08`); UI clicks unverified interactively |
 | 8 | Actual API requests from initial load | `AUTOMATED_PASS` | Headless render fetched `/health` (`Backend Online`) and `/last-briefs` (`0 / 5`, `5 / 5`) |
 | 9 | Loading state (`Generating Brief...`) | `NOT_VERIFIED` | Implemented in `frontend/app.js`; requires manual UI observation |

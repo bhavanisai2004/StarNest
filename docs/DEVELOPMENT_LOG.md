@@ -307,3 +307,33 @@ Start server: `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --facto
 - **Ruff & Pip Check:** `ruff check .` (`All checks passed!`), `ruff format --check .` (`28 files already formatted`), `pip check` (`No broken requirements found.`).
 - **Live Server Check (`127.0.0.1:8001`):** Verified `standard` mode (`200`, header `standard`), unconfigured `genai` fallback (`200`, header `fallback`, reason `genai_disabled`), invalid body & invalid `?mode=badmode` (`400`), newest-first 3-item history, and live Chrome DOM showing `Generation Mode` + `Backend Online` + `3 / 5`, then stopped port `8001` cleanly.
 - **Live Gemini Provider Verification:** **`LIVE_GEMINI_VERIFICATION_PENDING`** (no `GEMINI_API_KEY` configured in environment).
+
+---
+
+## Milestone M06.2 — Final GenAI Verification, Security Hardening, and Engineering Acceptance
+
+**Date:** 2026-12-17
+**Status:** `CONDITIONAL_READINESS`
+
+### 1. Live Server Probe (Pre-Hardening `2f95615` on `127.0.0.1:8000`)
+- Candidate had already started the Gemini-configured server (`gemini-3.1-flash-lite`) on `http://127.0.0.1:8000` and demonstrated Desert Level 3 `Gemini enhanced` in the UI.
+- Direct HTTP checks against port `8000` recorded:
+  - `("desert", 3)` -> `HTTP 200`, `mode=fallback`, `reason=provider_timeout`, `5085.9 ms`
+  - `("ice field", 2)` -> `HTTP 200`, `mode=genai`, `reason=None`, `1844.2 ms` (verified `"ice field"` + `"level 2 challenges"`)
+  - `("alien forest", 4)` -> `HTTP 200`, `mode=fallback`, `reason=guardrail_rejected`, `3118.4 ms`
+  - `GET /last-briefs` -> `HTTP 200`, `4` entries total.
+
+### 2. Engineering Corrections Implemented (`f3d03b2`, `efa0d09`)
+- **Strict Async Wall-Clock Deadline:** Refactored `enhance_mission_brief`, `generate_mission_with_mode`, and `POST /generate-brief` to `async def` using `httpx.AsyncClient.stream(...)` inside `asyncio.timeout(min(timeout_seconds, 8.5))` so slow connects, delayed headers, and trickle streams cancel strictly within the deadline and close sockets cleanly without abandoned threads.
+- **Reasoning/Truncation Hardening:** Increased `MAX_OUTPUT_TOKENS` to `360`, ignored `thought: True` and non-text parts, and treated `finishReason == "MAX_TOKENS"` as `provider_truncated` fallback.
+- **Expanded Tests (`365 passed`):** Added tests for async delayed headers, slow trickle stream cancellation/closure, `MAX_TOKENS` truncation, `thought` parts, non-dict JSON, and `400` status mapping.
+
+### 3. Security & Vulnerability Audit Results
+- **Git History Secret Scan:** Checked all `41` tracked files + `git log -p --all` for Google API keys, private keys, and Bearer tokens -> `0` matches.
+- **Isolated `pip-audit 2.10.1`:** Audited exact `.venv` frozen dependencies in `%TEMP%\starnest_audit_venv` -> `No known vulnerabilities found` (`exit 0`).
+
+### 4. Final Gates & Remaining Blocker
+- `pytest --cov=app --cov-branch --cov-report=term-missing -q`: **`365 passed, 0 failed, 0 skipped, 1 warning in 3.36s`**, **`99%`** backend coverage (`llm_enhancer.py` `99%`).
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`29 files already formatted`), `pip check` (`No broken requirements found.`).
+- Fresh local server on `127.0.0.1:8001` verified `AC-01`–`AC-05`, fallback, and invalid mode (`400`) on hardened `f3d03b2` code and stopped cleanly.
+- **Remaining:** Candidate must restart port `8000` in their Gemini-configured PowerShell session to run `f3d03b2` live and complete the remaining interactive UI checks (Copy Brief, Refresh, keyboard nav, error/network states).
