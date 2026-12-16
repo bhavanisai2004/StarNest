@@ -37,18 +37,22 @@ StarNest is a single-process Python web application built with **FastAPI** and s
 - **`app/services/mission_catalog.py` (Implemented M01):** Stores immutable (`MappingProxyType`, frozen dataclasses, tuples) profiles for the five canonical environments, difficulty tiers `1`–`5`, and dynamic mission templates (`MISSION_TEMPLATES`).
 - **`app/services/generator.py` (Implemented M01, Shared Validation M02):** Pure Python mission brief generator (`generate_mission_brief(environment, difficulty, *, rng=None)`) and shared validation helpers (`validate_environment`, `validate_difficulty`) ensuring identical validation behavior across service calls and FastAPI endpoints.
 - **`app/services/history.py` (Implemented M04):** Thread-safe, process-local in-memory store (`MissionHistory`) backed by `collections.deque(maxlen=5)` and `threading.Lock`, exposing `add(mission_brief)` and `get_recent()` returning newest-first independent list snapshots (`FR-04`).
-- **`app/main.py` (Implemented M02–M04):** `create_app()` initializes FastAPI metadata, instantiates an isolated `MissionHistory` per application instance, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, customizes OpenAPI (`_configure_openapi`) to advertise `HTTP 400` instead of `HTTP 422`, and exposes `GET /health`, `POST /generate-brief`, and `GET /last-briefs`.
-- **`frontend/` (Planned M04):** Static HTML, CSS, and vanilla JavaScript client calling `POST /generate-brief` and `GET /last-briefs` via `fetch()`.
+- **`app/main.py` (Implemented M02–M05):** `create_app()` initializes FastAPI metadata, instantiates an isolated `MissionHistory` per application instance, registers `request_validation_exception_handler` converting `RequestValidationError` into `HTTP 400` `ErrorResponse` JSON, customizes OpenAPI (`_configure_openapi`) to advertise `HTTP 400` instead of `HTTP 422`, exposes `GET /health`, `POST /generate-brief`, and `GET /last-briefs`, and serves `frontend/index.html` at `GET /` plus static assets at `/static` resolved relative to `Path(__file__).resolve().parent.parent / "frontend"` (never exposing unrelated repo files or shadowing API routes).
+- **`frontend/` (Implemented M05):**
+  - `frontend/index.html`: Accessible semantic structure (`STARNEST — Planetary Mission Control`, `"Plan your next expedition."`), environment/difficulty radio-card controls, mission brief output card, and history panel.
+  - `frontend/styles.css`: Offline deep-navy/space-black CSS theme with subtle blue/violet accents, CSS starfield/orbit visuals, visible `:focus-visible` outlines, and responsive breakpoints (`900px`, `560px`).
+  - `frontend/app.js`: Same-origin `fetch()` integration (`/health`, `/generate-brief`, `/last-briefs`) with `AbortController` 10s timeouts, integer conversion (`Number.parseInt(..., 10)`), duplicate-submission prevention, `textContent`-only DOM rendering (zero `innerHTML`), clipboard copy fallback, and non-destructive error handling.
 
 ---
 
 ## 4. Core Request & Data Flows
 
 ### 4.1 Frontend-to-Backend Request Flow
-1. User selects an environment and difficulty (`1`–`5`) in the browser UI (`frontend/index.html`) and clicks **Generate Brief**.
-2. `frontend/app.js` sends `POST /generate-brief` with `Content-Type: application/json`.
-3. On `HTTP 200`, the UI renders the returned mission brief (using `textContent` to avoid HTML injection) and refreshes the recent history panel via `GET /last-briefs` (or updates directly from response + sync).
-4. On `HTTP 400`, the UI displays the backend's user-friendly error message inline without clearing valid state.
+1. On `DOMContentLoaded`, `frontend/app.js` checks `GET /health` (`Backend Online` only if `200` and `status === "ok"`) and loads initial history via `GET /last-briefs`.
+2. User selects a planetary environment and difficulty (`1`–`5`) and submits `#mission-form`.
+3. `app.js` guards against duplicate submissions (`isSubmitting`), validates missing selections cleanly, converts difficulty via `Number.parseInt(rawDifficulty, 10)`, disables the button (`"Generating Brief..."`), and sends a relative same-origin `POST /generate-brief` JSON request with a 10-second `AbortController` timeout.
+4. On `HTTP 200`, `app.js` validates the payload shape, renders `environment`, `difficulty`, and `mission_brief` exclusively via `textContent` (preventing HTML injection), and refreshes the recent history panel via `GET /last-briefs`.
+5. On `HTTP 400`, `HTTP 500`, timeout, or network failure, `app.js` shows a user-friendly alert while preserving any previously displayed valid mission brief and restoring button state in `finally`.
 
 ### 4.2 Validation Flow (Preventing FastAPI's Default `HTTP 422`)
 FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request validation fails (for example, when `"difficulty": ""` or `"difficulty": 6` fails type/range validation). Because **FR-03** and **FR-05** explicitly require **`HTTP 400`**:
@@ -100,16 +104,20 @@ FastAPI normally returns `HTTP 422 Unprocessable Entity` when Pydantic request v
 StarNest/
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                    # (Implemented M02–M04) FastAPI app, HTTP 400 handler, /health, /generate-brief, /last-briefs
+│   ├── main.py                    # (Implemented M02–M05) FastAPI app, APIs, HTTP 400 handler, GET / & /static
 │   ├── schemas.py                 # (Implemented M02–M03) Pydantic models, OpenAPI examples, & strict validators
 │   └── services/
 │       ├── __init__.py
 │       ├── mission_catalog.py     # (Implemented M01) Immutable environments, difficulties, templates
 │       ├── generator.py           # (Implemented M01) Mission brief generation engine & validators
 │       └── history.py             # (Implemented M04) Thread-safe deque(maxlen=5) MissionHistory store
-├── frontend/                      # (Planned M05) Lightweight HTML/CSS/JS UI
+├── frontend/                      # (Implemented M05) Offline HTML/CSS/JS Mission Control UI
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 ├── tests/
 │   ├── test_api.py                # (Implemented M03) 55 REST API acceptance & OpenAPI tests
+│   ├── test_frontend.py           # (Implemented M05) 11 same-origin serving & static security tests
 │   ├── test_history.py            # (Implemented M04) 7 MissionHistory unit tests
 │   ├── test_history_api.py        # (Implemented M04) 9 GET /last-briefs integration tests
 │   ├── test_mission_generator.py  # (Implemented M01) 116 pytest unit tests

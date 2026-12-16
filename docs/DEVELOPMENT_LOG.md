@@ -213,3 +213,49 @@
 ### 4. Candidate Review Status & Next Milestone
 - **Candidate Review Status:** Pending independent review.
 - **Next Milestone:** `M05 — Frontend Development` (lightweight space-themed HTML/CSS/vanilla JS interface in `frontend/`).
+
+---
+
+## Milestone M05 — Frontend Development and Backend Integration
+
+**Date:** 2026-12-16
+**Status:** `PARTIALLY_COMPLETE` *(All code, static/API serving, 296 Python tests, Ruff, and headless browser render/screenshot checks verified; interactive Chrome DevTools click-through halted because host Chrome remote debugging was unavailable—manual interactive browser checklist provided below.)*
+
+### 1. Files Created and Modified
+- `tests/test_frontend.py`: Created 11 automated tests verifying `GET /`, `/static/styles.css`, `/static/app.js`, offline/no-CDN constraints, safe DOM patterns (no `innerHTML`, no hardcoded `localhost`), path-traversal/repo-file blocking (`404`), and non-shadowing of `/health`, `/generate-brief`, `/last-briefs`, `/docs`, and `/openapi.json`.
+- `frontend/index.html`, `frontend/styles.css`, `frontend/app.js`: Created responsive, offline space-themed Mission Control UI (`STARNEST — Planetary Mission Control`, `"Plan your next expedition."`), removing obsolete `frontend/.gitkeep`.
+- `app/main.py`: Added `GET /` (`FileResponse`) and `/static` (`StaticFiles`) resolved via `Path(__file__).resolve().parent.parent / "frontend"`.
+- `docs/screenshots/desktop_1280x800.png`, `docs/screenshots/mobile_480x844.png`: Captured actual live headless browser renders at desktop and mobile widths.
+- `README.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`, `docs/AI_USAGE_LOG.md`, `docs/DEVELOPMENT_LOG.md`: Updated documentation and traceability.
+
+### 2. Design & Security Decisions
+1. **Offline Pure HTML/CSS/JS:** Zero Node.js build tools, external CDNs, fonts, or frameworks; subtle starfield and orbital icon created purely in CSS.
+2. **Same-Origin Serving & Path Safety:** `FileResponse` at `/` and `StaticFiles` mounted at `/static` resolve relative to `app/main.py`, never shadow API routes, and reject traversal (`404` on `/static/../pyproject.toml`).
+3. **Safe DOM Rendering & Strict Integer Conversion:** Uses `textContent` and `createElement` exclusively (zero `innerHTML`) and converts difficulty via `Number.parseInt(rawDifficulty, 10)` before sending JSON.
+4. **Resilient Loading, Timeout, & Error Handling:** Prevents duplicate submissions (`isSubmitting`), uses 10s `AbortController` timeouts, checks `GET /health` before showing `Backend Online`, and preserves any prior valid mission brief if a subsequent request fails.
+5. **Mobile Layout Fix Caught During Visual Inspection:** Initial headless Chrome screenshot at `390px` revealed Windows Chrome cropped `~480px` width and `minmax(150px, 1fr)` felt tight on narrow phones; updated `@media (max-width: 560px)` to stack `.env-grid` as `1fr` and verified clean `480x844` Edge render with zero clipping.
+
+### 3. Verification Commands & Actual Results
+
+| Check | Command | Actual Result |
+| :--- | :--- | :--- |
+| M05 baseline | `Get-Location; git branch --show-current; git log -1 --oneline; pip check; pytest -q` | `C:\StarNest`, `main`, `32a926d`, clean tree, `285 passed, 1 warning in 1.87s`. |
+| RED-phase frontend tests | `c:\StarNest\.venv\Scripts\python.exe -m pytest tests/test_frontend.py -q` | Exit `1` (expected): `3 failed, 8 passed` (`404` on `/`, `/static/styles.css`, `/static/app.js`). |
+| GREEN-phase + coverage | `c:\StarNest\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q` | Exit `0`: `296 passed, 1 warning in 2.39s`; `97%` backend coverage (`181 Stmts, 3 Miss, 46 Branch, 4 BrPart`). *(Python coverage does not measure JS.)* |
+| Ruff lint & format | `ruff check .; ruff format --check .` | Exit `0`: `All checks passed!`, `20 files already formatted`. |
+| Live Uvicorn + Headless Browser | Live `uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000` + `httpx` + Chrome/Edge `--headless=new` | Verified `200` on `/`, `/static/styles.css`, `/static/app.js`, `/health`, `/last-briefs`, `/docs`, `/openapi.json`, `404` on `/static/../pyproject.toml`; Chrome `--dump-dom` confirmed live JS rendered `Backend Online` and `1 / 5` history; screenshots saved to `docs/screenshots/desktop_1280x800.png` and `docs/screenshots/mobile_480x844.png`. Server stopped cleanly afterwards. |
+| Interactive Chrome DevTools (`chrome_devtools` MCP) | Browser subagent against `http://127.0.0.1:8000/` | **Blocked/Unavailable:** `Could not find DevToolsActivePort for chrome at C:\Users\Hith\AppData\Local\Google\Chrome\User Data\DevToolsActivePort (ENOENT)`. |
+
+### 4. Manual Interactive Browser Verification Checklist (Pending Interactive Run)
+Start server: `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000` and open `http://127.0.0.1:8000/`:
+1. Click **Generate Mission Brief** with no selection -> verify required-field alert and no fake brief.
+2. Select only `Desert` -> verify missing-difficulty alert.
+3. Verify keyboard Tab/Arrow navigation across all 5 environments and 5 difficulties.
+4. Select `Desert` + `3`, submit -> verify `"Generating Brief..."` loading/disabled guard, `"rescue the stranded rover"`, `"level 3 challenges"`, and `1 / 5` history.
+5. Select `Ice Field` + `2`, submit -> verify `"ice field"`, `"level 2 challenges"`, and `2 / 5` newest-first history.
+6. Click **Copy Brief** -> verify clipboard copy and `"Mission brief copied to clipboard."` feedback.
+7. Generate 4 more briefs -> verify `5 / 5` retention and eviction of oldest entry.
+8. Stop server or simulate failure -> verify graceful offline/error banner without clearing existing valid brief, and check DevTools Console has zero errors.
+
+### 5. Candidate Review Status
+- **Candidate Review Status:** Pending independent review and interactive browser walkthrough.

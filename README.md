@@ -2,9 +2,7 @@
 
 StarNest is a lightweight web service and mission-planning interface for a fictional space exploration company. Given a planetary **environment** and a **difficulty level (1–5)**, it generates varied, readable expedition mission briefs and tracks recent mission history.
 
-> **Current Milestone:** `M04 — Mission History Management` (`MissionHistory` in-memory `deque(maxlen=5)` service and `GET /last-briefs` implemented and verified with `285` passing tests and live Uvicorn verification).
->
-> Frontend UI (`M05`) remains **pending**.
+> **Current Milestone:** `M05 — Frontend Development and Backend Integration` (`frontend/index.html`, `frontend/styles.css`, `frontend/app.js`, same-origin FastAPI serving, `296` automated Python tests, and headless Chrome/Edge render verification complete).
 
 ## Project Status
 
@@ -14,14 +12,14 @@ StarNest is a lightweight web service and mission-planning interface for a ficti
 | **M01** | Mission generation engine (`generate_mission_brief`) & unit tests | Accepted (`584c895`) |
 | **M02** | Strict Pydantic schemas, FastAPI foundation, `HTTP 400` handler | Accepted (`a51842c`) |
 | **M03** | REST API (`POST /generate-brief`) & OpenAPI documentation | Accepted (`5256cb7`) |
-| **M04** | In-memory mission history (`GET /last-briefs`) | Implemented & Verified |
-| **M05** | Lightweight space-themed web UI (`frontend/`) | Pending |
+| **M04** | In-memory mission history (`GET /last-briefs`) | Accepted (`32a926d`) |
+| **M05** | Lightweight space-themed web UI (`frontend/`) & same-origin serving | Implemented & Verified *(static, live server, headless render; interactive browser checklist ready)* |
 
 ## Chosen Technology Stack
 
 - **Backend:** Python 3.14, FastAPI, Pydantic, Uvicorn
 - **Testing & Quality:** Pytest, HTTPX *(engineering choice for API testing)*, Pytest-cov, Ruff
-- **Frontend:** HTML, CSS, and vanilla JavaScript *(pending M05)*
+- **Frontend:** Pure HTML5, CSS3, and vanilla JavaScript (offline, zero build tools or external CDNs)
 - **State:** Process-local in-memory `collections.deque(maxlen=5)`
 - **Version Control:** Git and GitHub
 
@@ -39,9 +37,13 @@ StarNest/
 │       ├── generator.py
 │       └── history.py
 ├── frontend/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 ├── tests/
 │   ├── test_api.py
 │   ├── test_error_handling.py
+│   ├── test_frontend.py
 │   ├── test_history.py
 │   ├── test_history_api.py
 │   ├── test_mission_generator.py
@@ -90,9 +92,18 @@ Start the StarNest API server locally (Windows PowerShell):
 .\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
+- **Web Interface (Frontend):** `http://127.0.0.1:8000/`
 - **Swagger UI:** `http://127.0.0.1:8000/docs`
 - **OpenAPI Schema:** `http://127.0.0.1:8000/openapi.json`
 - **Health Check:** `GET http://127.0.0.1:8000/health`
+
+## Frontend Mission Control Interface
+
+Served directly by FastAPI on the same origin (`GET /` and `/static/*`):
+- **Offline & Zero Dependencies:** Pure HTML, CSS, and vanilla JS with CSS-generated orbital/starfield visuals.
+- **Mission Configuration:** Select any of the 5 canonical environments and strict integer difficulty `1`–`5` (`Number.parseInt(..., 10)`).
+- **Safe Rendering & Copy:** API responses and error messages are rendered exclusively with `textContent` (no `innerHTML`), and the **Copy Brief** button includes a clipboard fallback.
+- **Session History & Connectivity:** Uses `GET /health` for live status (`Backend Online` only when verified) and `GET /last-briefs` for process-local history (`0 / 5`–`5 / 5`, newest first; resets on server restart).
 
 ## API Reference & Examples
 
