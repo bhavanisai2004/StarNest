@@ -337,3 +337,27 @@ Start server: `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --facto
 - `ruff check .` (`All checks passed!`), `ruff format --check .` (`29 files already formatted`), `pip check` (`No broken requirements found.`).
 - Fresh local server on `127.0.0.1:8001` verified `AC-01`–`AC-05`, fallback, and invalid mode (`400`) on hardened `f3d03b2` code and stopped cleanly.
 - **Remaining:** Candidate must restart port `8000` in their Gemini-configured PowerShell session to run `f3d03b2` live and complete the remaining interactive UI checks (Copy Brief, Refresh, keyboard nav, error/network states).
+
+---
+
+## Milestone M07 — Final Documentation, Assessment Readiness, and Candidate Preparation
+
+**Date:** 2026-12-17
+**Status:** `CONDITIONAL_READINESS` *(Feature freeze honored; zero code/behavior changes made. Candidate confirmed post-hardening live Gemini checks; 7 minor manual UI checks and GitHub push/demo video remain pending.)*
+
+### 1. Documentation Updated & Created
+- **Updated:**
+  - `README.md`: Finalized recruiter-facing structure with problem/solution overview, screenshots, Mermaid architecture diagram, hybrid GenAI explanation, full setup/execution/API examples, verified test results, security handling, limitations, AI disclosure, and future enhancements.
+  - `docs/ARCHITECTURE.md` & `docs/GENAI_ARCHITECTURE.md`: Added end-to-end Mermaid flowchart & sequence diagram, full module responsibilities table, and rationale for FastAPI, Pydantic `mode="before"`, baseline-first hybrid flow, `gemini-3.1-flash-lite`, `httpx.AsyncClient` + `asyncio.timeout`, guardrails + limitations, `deque(maxlen=5)`, `threading.Lock`, and framework minimalism.
+  - `docs/REQUIREMENTS_TRACEABILITY_MATRIX.md`: Separated Official Assessment Requirements (`FR-01`–`FR-06`), Proposed Enhancements (`FR-07`, `ENH-01`), and Non-Functional Requirements (`NFR-01`–`NFR-06`).
+  - `docs/SECURITY_REVIEW.md`: Consolidated all 11 verified security controls plus `pip-audit 2.10.1` (`No known vulnerabilities found`) scope and honest security caveat.
+  - `docs/AI_USAGE_LOG.md`: Explicitly distinguished development assistants (`ChatGPT`, `AntiGravity`) from optional runtime `Gemini Developer API (gemini-3.1-flash-lite)`, candidate actions, and pending human sign-off.
+  - `docs/FINAL_TEST_REPORT.md` & `docs/ASSESSMENT_READINESS.md`: Recorded candidate-confirmed post-hardening live checks accurately alongside `365` automated test results, 9-category scoring matrix, and concise checklist for the 7 remaining unverified interactive UI checks.
+- **Created:**
+  - `docs/CANDIDATE_PROJECT_GUIDE.md`
+  - `docs/INTERVIEW_PREPARATION.md`
+  - `docs/DEMO_SCRIPT.md`
+
+### 2. Final Verification Results (M07)
+- `pytest --cov=app --cov-branch --cov-report=term-missing -q`: **`365 passed, 0 failed, 0 skipped, 1 warning in 2.72s`** (`99%` backend coverage).
+- `ruff check .` (`All checks passed!`), `ruff format --check .` (`29 files already formatted`), `pip check` (`No broken requirements found.`), `git diff --check` (clean).

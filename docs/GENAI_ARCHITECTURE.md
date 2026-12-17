@@ -23,6 +23,17 @@ StarNest is categorized under AI/ML & GenAI while enforcing strict deterministic
 
 *Execution Model Choice (M06.2 Hardened):* `POST /generate-brief` (`generate_brief`), `generate_mission_with_mode`, and `enhance_mission_brief` execute asynchronously (`async def`) using `httpx.AsyncClient` inside Python's `asyncio.timeout(min(timeout_seconds, 8.5))`. This prevents blocking the FastAPI event loop and enforces a genuine total wall-clock deadline across connection, TLS, headers, and streamed response body without spawning unbounded threads.
 
+```mermaid
+flowchart LR
+    B["Baseline Brief (always generated)"] --> C{"mode == 'genai' & GenAIConfig.is_ready?"}
+    C -->|"No"| F1["Return Baseline (mode='standard' or 'fallback')"]
+    C -->|"Yes"| G["asyncio.timeout(<=8.5s) + httpx.AsyncClient.stream"]
+    G -->|"Timeout / HTTP Error / Blocked / MAX_TOKENS"| F2["Automatic Fallback (mode='fallback')"]
+    G -->|"Text extracted (thought parts filtered)"| V{"validate_enhanced_brief()"}
+    V -->|"Pass"| E["Return Enhanced Brief (mode='genai')"]
+    V -->|"Fail"| F2
+```
+
 ---
 
 ## 3. Provider REST Interface & Configuration
