@@ -1,14 +1,14 @@
 # StarNest — Final Test & Verification Report (M08)
 
 **Date:** 2026-12-17
-**Overall Verification Status:** `CONDITIONAL_READINESS` *(All `365` automated Python tests, `99%` backend coverage, Ruff lint/format, `pip check`, prior `pip-audit 2.10.1` clean scan, full Git-history secret scan, clean-install reproducibility on Python `3.14.6`, hardened local server checks, and candidate-confirmed post-hardening live Gemini checks passed. Seven interactive browser UI checks remain `NOT_VERIFIED` pending final manual confirmation, alongside candidate confirmation of exposed API key revocation and final human sign-off.)*
+**Overall Verification Status:** `READY_FOR_GITHUB_PUBLICATION` *(All `365` automated Python tests, `99%` backend coverage, Ruff lint/format, `pip check`, prior `pip-audit 2.10.1` clean scan, full Git-history secret scan, clean-install reproducibility on Python `3.14.6`, hardened local server checks, candidate-confirmed post-hardening live Gemini checks, all 7 candidate-confirmed interactive browser checks, final README/AI disclosure review, and revocation of previously exposed Gemini API keys are complete.)*
 
 ---
 
 ## 1. Automated Test Suite Summary (M08 Final Verification)
 
 - **Command:** `.\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q`
-- **Result:** **`365 passed, 0 failed, 0 skipped, 1 warning in 2.71s`**
+- **Result:** **`365 passed, 0 failed, 0 skipped, 1 warning in 2.74s`**
 - **Warning:** `StarletteDeprecationWarning: Using 'httpx' with 'starlette.testclient' is deprecated; install 'httpx2' instead.` *(TestClient-only warning in `starlette==1.10.0`; zero runtime impact.)*
 - **Ruff & Pip Check:** `ruff check .` (`All checks passed!`), `ruff format --check .` (`32 files already formatted`), `pip check` (`No broken requirements found.`), `git diff --check` (clean).
 
@@ -42,13 +42,13 @@
 | **AC-04** | `GET /last-briefs` returns up to 5 briefs newest first; 6th evicts oldest | `tests/test_history.py`, `tests/test_history_api.py`, live server, candidate UI confirmation | **PASS** |
 | **AC-05** | Empty `{"environment": "", "difficulty": ""}` returns `HTTP 400` stating both fields required | `test_api_empty_inputs_return_400_with_required_fields_message`, live server (`400`) | **PASS** |
 | **AC-06** | `README.md` reproducible setup, execution, API, and test docs | Isolated temp-venv clean install (`pip install --group dev` on Python `3.14.6`, `pip 26.1.2`) passed all `365` tests, `ruff check .`, and `pip check` | **PASS** |
-| **AC-07** | Proposed responsive UI + optional GenAI toggle works with real backend | `tests/test_frontend.py` (11 tests), M06 baseline headless renders (`1280x800`, `1440x900`, `768x1024`, `480x844`), candidate UI + post-hardening live checks; 7 manual interactive checks remain `NOT_VERIFIED` | **PARTIAL** |
+| **AC-07** | Proposed responsive UI + optional GenAI toggle works with real backend | `tests/test_frontend.py` (11 tests), M06 baseline headless renders (`1280x800`, `1440x900`, `768x1024`, `480x844`), candidate-confirmed post-hardening live GenAI checks, and all 7 candidate-confirmed interactive browser checks | **PASS** |
 
 ---
 
 ## 3. Browser & Live Verification Classification
 
-*(Candidate confirmed completion of post-hardening live checks with `gemini-3.1-flash-lite`; recorded as candidate-confirmed without inferring other untested UI checks.)*
+*(Candidate confirmed post-hardening live checks with `gemini-3.1-flash-lite` as well as all seven interactive browser checks below; automated/screenshot evidence and candidate-confirmed manual checks remain distinctly classified.)*
 
 | Verification Item | Classification | Evidence / Notes |
 | :--- | :--- | :--- |
@@ -58,20 +58,20 @@
 | Five-entry newest-first history & 6th-entry eviction | `CANDIDATE_CONFIRMED_PASS` | Candidate testing + `tests/test_history_api.py` + live server + M06 baseline `5/5` screenshot |
 | Live GenAI (`gemini-3.1-flash-lite`) post-hardening checks | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed post-hardening live checks; pre-hardening probe also recorded `1844.2 ms` (`ice field`, `2`); updated M06.1+ GenAI screenshot not captured in `docs/screenshots/` |
 | Desktop (`1280x800`, `1440x900`), Tablet (`768x1024`), Mobile (`480x844`) layout | `SCREENSHOT_VERIFIED` *(M06 baseline)* | Captured M06 baseline screenshots in `docs/screenshots/` (prior to M06.1 `Generation Mode` selector) |
-| **Copy Brief** button & clipboard feedback | `NOT_VERIFIED` | Requires manual click in browser |
-| **Refresh** history button | `NOT_VERIFIED` | Requires manual click in browser |
-| **Required-field** inline alert (submitting unselected form) | `NOT_VERIFIED` | Requires manual click in browser |
-| **Keyboard navigation** (`Tab` / Arrow keys across cards) | `NOT_VERIFIED` | `:focus-visible` CSS present; requires manual keyboard test |
-| **Mobile responsiveness at `390x844`** | `NOT_VERIFIED` | Headless Edge verified at `480x844` (M06); verify `390x844` in browser DevTools |
-| **Browser console verification** (zero uncaught JS errors during full interaction) | `NOT_VERIFIED` | Requires interactive DevTools console check |
-| **Network failure handling & preservation of previous valid brief** | `NOT_VERIFIED` | Requires stopping Uvicorn in browser test and clicking Generate |
+| **Copy Brief** button & clipboard feedback | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed manual click & clipboard copy in browser |
+| **Refresh** history button | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed manual Refresh History in browser |
+| **Required-field** inline alert (submitting unselected form) | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed required-field inline validation alert in browser |
+| **Keyboard navigation** (`Tab` / Arrow keys across cards) | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed keyboard navigation (`Tab` / Arrow keys & focus states) in browser |
+| **Mobile responsiveness at `390x844`** | `CANDIDATE_CONFIRMED_PASS` | Headless Edge verified at `480x844` (M06); candidate confirmed responsive layout at `390x844` |
+| **Browser console verification** (zero uncaught JS errors during full interaction) | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed clean browser DevTools console during interaction |
+| **Network failure handling & preservation of previous valid brief** | `CANDIDATE_CONFIRMED_PASS` | Candidate confirmed graceful offline error handling while preserving prior valid brief |
 
-### Concise Manual Checklist for the 7 Outstanding Checks
-Open `http://127.0.0.1:8000/` with DevTools (`F12` -> Console + Device Toolbar `390x844`):
-1. **Required-field validation:** Click **Generate Mission Brief** with nothing selected -> confirm red inline alert appears.
-2. **Keyboard navigation:** Press `Tab` and Arrow keys across Environment, Difficulty, Mode, and buttons -> confirm visible focus outlines.
-3. **Copy Brief functionality:** Generate a valid mission, click **Copy Brief** -> confirm `"Mission brief copied to clipboard."` and paste output.
-4. **Refresh History functionality:** Click **Refresh** on Recent Mission History -> confirm list reloads cleanly.
-5. **Mobile responsiveness at `390x844`:** Switch DevTools Device Toolbar to `390x844` -> confirm zero horizontal scrollbar or clipping.
-6. **Network failure handling & previous-result preservation:** Stop Uvicorn (`Ctrl+C`) in PowerShell, click **Generate Mission Brief** -> confirm offline error alert appears while your previous valid mission brief stays visible on screen.
-7. **Browser console verification:** Inspect the DevTools Console tab across all steps above -> confirm zero uncaught JavaScript errors.
+### Candidate-Confirmed Interactive Browser Checks (Reference Checklist)
+All 7 interactive checks at `http://127.0.0.1:8000/` were confirmed passing by the candidate:
+1. **Required-field validation:** Submitting with nothing selected displays the inline validation alert.
+2. **Keyboard navigation:** `Tab` and Arrow keys navigate across Environment, Difficulty, Mode, and buttons with visible focus outlines.
+3. **Copy Brief:** Clicking **Copy Brief** copies the brief and shows `"Mission brief copied to clipboard."`
+4. **Refresh History:** Clicking **Refresh** reloads Recent Mission History cleanly.
+5. **Mobile responsiveness at `390x844`:** Responsive layout verified at `390x844` without horizontal overflow.
+6. **Network failure handling & previous-result preservation:** Stopping the backend triggers the offline error alert while preserving the previously generated valid brief.
+7. **Browser console verification:** Zero uncaught JavaScript console errors observed across interactions.

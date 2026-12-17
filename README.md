@@ -339,7 +339,7 @@ See [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) for the complete review.
 - **Process-Local History:** In-memory `deque(maxlen=5)` is designed for a single-worker demo; history resets on server restart and is not shared across multiple worker processes.
 - **Finite Rule-Based Combinations:** Template generation uses randomized selection across `288` combinations for `("desert", 3)` and `1,152` for other valid pairs (deterministic only when an explicit `rng` seed is supplied); unique descriptions across repeated calls are not guaranteed.
 - **Keyword/Structural Guardrails:** Prompt rules and `validate_enhanced_brief` mitigate drift and enforce mandatory phrases, formatting, and non-conflicting difficulty/environment markers, but cannot eliminate all subtle LLM hallucinations or provide complete semantic verification.
-- **Frontend & Manual Interactive Checks:** Automated Python/headless layout checks passed (without JavaScript code coverage); 7 interactive browser checks and candidate confirmation of exposed key revocation remain tracked in [docs/FINAL_TEST_REPORT.md](docs/FINAL_TEST_REPORT.md) and [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+- **Frontend & Manual Interactive Checks:** Automated Python/headless layout checks passed (without JavaScript code coverage); the 7 interactive browser checks and revocation of previously exposed Gemini API keys are recorded as candidate-confirmed in [docs/FINAL_TEST_REPORT.md](docs/FINAL_TEST_REPORT.md) and [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 
 ---
 
