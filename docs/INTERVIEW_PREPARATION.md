@@ -50,7 +50,7 @@ Practice answering these questions in your own words by pointing directly to the
 ### Hybrid GenAI, Gemini API & Prompt Engineering
 
 **11. Why did you choose a hybrid architecture over an LLM-only design?**
-- **Answer:** LLM-only calls fail offline, incur token latency/cost, and can paraphrase away exact required phrases (`"rescue the stranded rover"`). Generating the rule-based baseline first guarantees 100% offline compliance while `?mode=genai` adds optional LLM polish with automatic fallback.
+- **Answer:** LLM-only calls fail offline, incur token latency/cost, and can paraphrase away exact required phrases (`"rescue the stranded rover"`). Generating the rule-based baseline first enables offline compliance after dependency installation while `?mode=genai` adds optional LLM polish with automatic fallback.
 
 **12. Why did you call the Gemini Developer API directly with `httpx` instead of using LangChain or a large SDK?**
 - **Answer:** We only need one text-editing REST call (`POST .../models/{model}:generateContent`). Reusing `httpx` keeps dependencies minimal, avoids heavy abstractions, gives full control over headers (`x-goog-api-key`), streaming byte limits, and `asyncio.timeout`, and makes `httpx.MockTransport` tests clean.

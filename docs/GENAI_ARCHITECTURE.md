@@ -6,10 +6,10 @@
 
 ## 1. Why Hybrid Architecture Was Selected
 
-StarNest is categorized under AI/ML & GenAI while enforcing strict deterministic acceptance criteria (exact substrings `"rescue the stranded rover"` and `"level 3 challenges"` for `desert` + `3`, `HTTP 400` validation, and zero mandatory external dependencies). A hybrid architecture combines the best of both worlds:
-- **Deterministic Offline Baseline (`generate_mission_brief`):** Always runs first, runs 100% offline with zero API keys or cost, and guarantees all official functional requirements.
+StarNest is categorized under AI/ML & GenAI while enforcing strict acceptance criteria (exact substrings `"rescue the stranded rover"` and `"level 3 challenges"` for `desert` + `3`, `HTTP 400` validation, and zero mandatory external runtime dependencies). A hybrid architecture combines the best of both worlds:
+- **Offline Rule-Based Baseline (`generate_mission_brief`):** Always runs once first, works offline after dependency installation with zero API keys or cost, and enforces all mandatory phrase/validation requirements while varying template combinations via `rng`.
 - **Optional Gemini Enhancement (`?mode=genai`):** Uses the Gemini Developer API REST endpoint to polish clarity, flow, and phrasing—only when explicitly enabled on the server and requested by the caller.
-- **Automatic Rule-Based Fallback:** If Gemini is disabled, unconfigured, slow, unreachable, rate-limited, blocked, or produces non-compliant text, StarNest returns the verified deterministic baseline seamlessly (`X-StarNest-Generation-Mode: fallback`).
+- **Automatic Baseline Reuse on Expected Failures:** If Gemini is disabled, unconfigured, slow, unreachable, rate-limited, blocked, truncated, or produces guardrail-rejected text (`ProviderEnhancementError`), StarNest reuses the **original baseline** (`X-StarNest-Generation-Mode: fallback`) without regenerating a new mission. Unexpected internal errors are not caught as fallback.
 
 ---
 
@@ -25,13 +25,15 @@ StarNest is categorized under AI/ML & GenAI while enforcing strict deterministic
 
 ```mermaid
 flowchart LR
-    B["Baseline Brief (always generated)"] --> C{"mode == 'genai' & GenAIConfig.is_ready?"}
-    C -->|"No"| F1["Return Baseline (mode='standard' or 'fallback')"]
+    B["Original Baseline Brief (generated once)"] --> M{"mode == 'genai'?"}
+    M -->|"No (standard)"| S["Return Original Baseline (mode='standard')"]
+    M -->|"Yes"| C{"GenAIConfig.is_ready?"}
+    C -->|"No"| F1["Reuse Original Baseline (mode='fallback')"]
     C -->|"Yes"| G["asyncio.timeout(<=8.5s) + httpx.AsyncClient.stream"]
-    G -->|"Timeout / HTTP Error / Blocked / MAX_TOKENS"| F2["Automatic Fallback (mode='fallback')"]
+    G -->|"Timeout / HTTP Error / Blocked / MAX_TOKENS"| F1
     G -->|"Text extracted (thought parts filtered)"| V{"validate_enhanced_brief()"}
     V -->|"Pass"| E["Return Enhanced Brief (mode='genai')"]
-    V -->|"Fail"| F2
+    V -->|"Fail"| F1
 ```
 
 ---
@@ -40,13 +42,15 @@ flowchart LR
 
 - **Endpoint:** `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` (hardcoded base URL template; model identifier strictly validated against `^[a-zA-Z0-9._-]+$`).
 - **Authentication:** Sent exclusively in the `x-goog-api-key` HTTP header (never in URL query strings, frontend HTML/JS, logs, or API responses).
-- **Environment Variables (Server-Side Only):**
+- **Environment Variables (Server-Side Temporary Session Setup in PowerShell):**
   ```powershell
   $env:STARNEST_GENAI_ENABLED = "true"
-  $env:GEMINI_API_KEY = "<your-gemini-developer-api-key>"
   $env:GEMINI_MODEL = "gemini-3.1-flash-lite"
   $env:STARNEST_GENAI_TIMEOUT_SECONDS = "5"
+  $secureKey = Read-Host "Enter Gemini Developer API key" -AsSecureString
+  $env:GEMINI_API_KEY = [System.Net.NetworkCredential]::new("", $secureKey).Password
   ```
+  *(If masked input prevents clipboard pasting in your terminal, use `$env:GEMINI_API_KEY = (Read-Host "Paste Gemini Developer API key").Trim()` instead of typing a key inline in command history. `app/config.py` accepts any non-empty trimmed string without assuming a fixed 39-character length, supporting both traditional and newer Google authorization key formats. `$env:...` applies only to the current PowerShell session; persistent setups must configure OS/hosting environment variables since StarNest reads `os.environ` directly without auto-loading `.env`.)*
 - **Model Verification Status:** Candidate verified model discovery and selected **`gemini-3.1-flash-lite`**.
   - **Candidate-Provided Live Frontend Evidence:** Candidate demonstrated GenAI Desert Level 3 (`Gemini enhanced`) containing `"rescue the stranded rover"`, `"level 3 challenges"`, and history `1/5`.
   - **Direct Live API Probe (Against Candidate's Pre-Hardening `2f95615` Port `8000` Server):**
@@ -79,5 +83,5 @@ Keyword and structural checks **do not guarantee full semantic correctness or el
 ## 5. Reliability, Bounded Execution, Cost & Offline Behavior
 
 - **Genuine Wall-Clock Deadline (M06.2):** Uses `asyncio.timeout(min(timeout_seconds, 8.5))` wrapping `httpx.AsyncClient.stream(...)` (with `65,536`-byte cap and single attempt / zero retries). Cancelled cleanly on timeout during connect, header wait, or trickle streaming, staying strictly below the frontend's 10-second `AbortController` timeout.
-- **Cost & Quota:** Default mode (`standard`) incurs **\$0** external cost and works **100% offline**. GenAI calls occur only when `STARNEST_GENAI_ENABLED=true` and `?mode=genai` is explicitly selected, with `maxOutputTokens: 360` (and `finishReason == "MAX_TOKENS"` treated as `provider_truncated` fallback + `thought: True` parts filtered out).
+- **Cost & Quota:** Default mode (`standard`) incurs **\$0** external cost and works **offline after dependency installation**. GenAI calls occur only when `STARNEST_GENAI_ENABLED=true` and `?mode=genai` is explicitly selected, with `maxOutputTokens: 360` (and `finishReason == "MAX_TOKENS"` treated as `provider_truncated` fallback + `thought: True` parts filtered out).
 - **API & History Compatibility:** `MissionBriefResponse` JSON body (`{environment, difficulty, mission_brief}`) is unchanged. Generation mode is communicated via `X-StarNest-Generation-Mode` (`standard`, `genai`, `fallback`) and optional `X-StarNest-Fallback-Reason`. `GET /last-briefs` stores only the single final mission description returned.

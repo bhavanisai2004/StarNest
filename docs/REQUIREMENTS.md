@@ -85,7 +85,7 @@ StarNest solves this by providing:
 
 | ID | Category | Requirement |
 | :--- | :--- | :--- |
-| **NFR-01** | **Correctness & Determinism** | Mandatory acceptance criteria (`FR-01` through `FR-05`) must behave predictably and pass 100% offline without external API flakiness. |
+| **NFR-01** | **Correctness & Determinism** | Mandatory acceptance criteria (`FR-01` through `FR-05`) must behave predictably and pass offline after dependency installation without external API flakiness. |
 | **NFR-02** | **Reliability & Stability** | Malformed JSON, wrong types, empty strings, or null fields must return structured `HTTP 400` errors and never crash the server. |
 | **NFR-03** | **Performance** | API endpoints should respond locally in under 50 ms for deterministic generation; history lookup must be $O(1)$ bounded memory (max 5 items). |
 | **NFR-04** | **Maintainability** | Clear separation of concerns across validation schemas, generation service, history storage, and HTTP routes; linted with Ruff. |

@@ -9,14 +9,16 @@
 
 ## Pre-Recording Setup (Off-Camera)
 
-1. In PowerShell inside `C:\StarNest`, configure Gemini env vars (with your rotated valid key) and start the server cleanly:
+1. In PowerShell inside `C:\StarNest`, configure Gemini env vars safely (with your rotated valid key via prompted input so it stays out of PowerShell history) and start the server cleanly:
    ```powershell
    $env:STARNEST_GENAI_ENABLED = "true"
-   $env:GEMINI_API_KEY = "<your-valid-key>"
    $env:GEMINI_MODEL = "gemini-3.1-flash-lite"
    $env:STARNEST_GENAI_TIMEOUT_SECONDS = "5"
+   $secureKey = Read-Host "Enter Gemini Developer API key" -AsSecureString
+   $env:GEMINI_API_KEY = [System.Net.NetworkCredential]::new("", $secureKey).Password
    .\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
    ```
+   *(If masked input prevents clipboard pasting in your terminal, use `$env:GEMINI_API_KEY = (Read-Host "Paste Gemini Developer API key").Trim()` and run `Clear-Host` before recording.)*
 2. Open browser tabs:
    - Tab 1: `http://127.0.0.1:8000/` (StarNest Mission Control UI)
    - Tab 2: `http://127.0.0.1:8000/docs` (Swagger UI)
@@ -70,7 +72,7 @@
   .\.venv\Scripts\python.exe -m pytest --cov=app --cov-branch --cov-report=term-missing -q
   ```
   - Highlight **`365 passed, 0 failed, 0 skipped`** and **`99%` backend coverage**.
-  - Mention `ruff check .` clean, `pip-audit 2.10.1` (`No known vulnerabilities found`), and `0` secrets across `41` tracked files + full Git history.
+  - Mention `ruff check .` clean, prior `pip-audit 2.10.1` (`No known vulnerabilities found` at scan time), and `0` secrets across `44` tracked files + full Git history.
 - **AI Usage Disclosure & Limitations:**
   - State honestly: "I used ChatGPT for planning/review guidance and AntiGravity as an AI coding assistant for implementation, tests, and documentation, while Gemini `3.1-flash-lite` runs optionally at runtime. All tests, security scans, and live verification were executed in this repository."
   - Mention key limitations briefly: in-memory history resets on restart, keyword guardrails cannot guarantee full semantic accuracy, and template combinations are finite.
